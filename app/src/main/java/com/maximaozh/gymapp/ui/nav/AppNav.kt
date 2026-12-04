@@ -31,22 +31,28 @@ import com.maximaozh.gymapp.AppDependencies
 import com.maximaozh.gymapp.core.Roles
 import com.maximaozh.gymapp.core.Session
 import com.maximaozh.gymapp.ui.components.StubScreen
+import com.maximaozh.gymapp.ui.screens.clients.ClientDetailsScreen
+import com.maximaozh.gymapp.ui.screens.clients.ClientDetailsViewModel
+import com.maximaozh.gymapp.ui.screens.clients.ClientsScreen
+import com.maximaozh.gymapp.ui.screens.clients.ClientsViewModel
+import com.maximaozh.gymapp.ui.screens.clients.CreateClientScreen
+import com.maximaozh.gymapp.ui.screens.clients.CreateClientViewModel
 import com.maximaozh.gymapp.ui.screens.home.HomeScreen
 import com.maximaozh.gymapp.ui.screens.home.HomeViewModel
 import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordScreen
 import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordViewModel
 import com.maximaozh.gymapp.ui.screens.login.LoginScreen
 import com.maximaozh.gymapp.ui.screens.login.LoginViewModel
+import com.maximaozh.gymapp.ui.screens.memberships.CreateMembershipScreen
+import com.maximaozh.gymapp.ui.screens.memberships.CreateMembershipViewModel
+import com.maximaozh.gymapp.ui.screens.memberships.MembershipsScreen
+import com.maximaozh.gymapp.ui.screens.memberships.MembershipsViewModel
 import com.maximaozh.gymapp.ui.screens.profile.ProfileScreen
 import com.maximaozh.gymapp.ui.screens.profile.ProfileViewModel
 import com.maximaozh.gymapp.ui.screens.visits.MyVisitsScreen
 import com.maximaozh.gymapp.ui.screens.visits.MyVisitsViewModel
 import kotlinx.coroutines.launch
 
-/**
- * Корневая навигация: есть сессия → основной экран с вкладками, нет → вход.
- * Выход или forceLogout() (при 401) автоматически вернут на экран входа.
- */
 @Composable
 fun AppNav(deps: AppDependencies) {
     val session by deps.authRepository.session.collectAsStateWithLifecycle()
@@ -168,23 +174,98 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                 }
 
                 entry<ClientsKey> {
-                    StubScreen(
-                        title = "Клиенты",
-                        hint = "Поиск, карточка клиента и регистрация",
+                    val viewModel: ClientsViewModel = viewModel {
+                        ClientsViewModel(deps.userRepository, deps.authRepository)
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    ClientsScreen(
+                        state = state,
+                        onSearchChange = viewModel::onSearchChange,
+                        onFilterChange = viewModel::onFilterChange,
+                        onLoadMore = viewModel::loadMore,
+                        onRefresh = viewModel::refresh,
+                        onClientClick = { userId -> backStack.add(ClientDetailsKey(userId)) },
+                        onCreateClient = { backStack.add(CreateClientKey) },
+                    )
+                }
+
+                entry<ClientDetailsKey> { key ->
+                    val viewModel: ClientDetailsViewModel = viewModel {
+                        ClientDetailsViewModel(
+                            userId = key.userId,
+                            userRepository = deps.userRepository,
+                            membershipRepository = deps.membershipRepository,
+                            dictionaryRepository = deps.dictionaryRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    ClientDetailsScreen(
+                        state = state,
+                        isAdmin = session.isAdmin,
+                        onBack = { backStack.removeLastOrNull() },
+                        onRefresh = viewModel::refresh,
+                        onCreateMembership = { backStack.add(CreateMembershipKey(key.userId)) },
+                        onChangeRole = viewModel::changeRole,
+                        onToggleStatus = viewModel::changeStatus,
+                        onConfirmContacts = viewModel::confirmContacts,
+                    )
+                }
+
+                entry<CreateClientKey> {
+                    val viewModel: CreateClientViewModel = viewModel {
+                        CreateClientViewModel(deps.userRepository, deps.authRepository)
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    CreateClientScreen(
+                        state = state,
+                        onBack = { backStack.removeLastOrNull() },
+                        onFieldChange = viewModel::onFieldChange,
+                        onSubmit = viewModel::submit,
+                        onCreated = { backStack.removeLastOrNull() },
                     )
                 }
 
                 entry<MembershipsKey> {
-                    StubScreen(
-                        title = "Абонементы",
-                        hint = "Список, создание и продление",
+                    val viewModel: MembershipsViewModel = viewModel {
+                        MembershipsViewModel(deps.membershipRepository, deps.authRepository)
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    MembershipsScreen(
+                        state = state,
+                        onSearchChange = viewModel::onSearchChange,
+                        onFilterChange = viewModel::onFilterChange,
+                        onLoadMore = viewModel::loadMore,
+                        onRefresh = viewModel::refresh,
+                        onExtend = viewModel::extend,
+                    )
+                }
+
+                entry<CreateMembershipKey> { key ->
+                    val viewModel: CreateMembershipViewModel = viewModel {
+                        CreateMembershipViewModel(
+                            userId = key.userId,
+                            membershipRepository = deps.membershipRepository,
+                            dictionaryRepository = deps.dictionaryRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    CreateMembershipScreen(
+                        state = state,
+                        onBack = { backStack.removeLastOrNull() },
+                        onTypeSelected = viewModel::onTypeSelected,
+                        onDateSelected = viewModel::onDateSelected,
+                        onLimitChange = viewModel::onLimitChange,
+                        onSubmit = viewModel::submit,
+                        onCreated = { backStack.removeLastOrNull() },
                     )
                 }
 
                 entry<VisitsKey> {
                     StubScreen(
                         title = "Журнал посещений",
-                        hint = "Фильтры и check-in ",
+                        hint = "Фильтры и check-in",
                     )
                 }
 

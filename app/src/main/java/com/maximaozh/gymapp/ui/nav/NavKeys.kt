@@ -33,3 +33,14 @@ data object VisitsKey : NavKey
 
 @Serializable
 data object ResetRequestsKey : NavKey
+
+// ---------- Детальные экраны ----------
+
+@Serializable
+data class ClientDetailsKey(val userId: Int) : NavKey
+
+@Serializable
+data object CreateClientKey : NavKey
+
+@Serializable
+data class CreateMembershipKey(val userId: Int) : NavKey
