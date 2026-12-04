@@ -13,6 +13,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
+import com.maximaozh.gymapp.data.remote.GymApi
 
 class AppDependencies(context: Context) {
 
@@ -52,6 +53,8 @@ class AppDependencies(context: Context) {
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
     }
+
+    val api: GymApi by lazy { retrofit.create(GymApi::class.java) }
 
     private companion object {
         const val PLACEHOLDER_BASE_URL = "http://localhost/"
