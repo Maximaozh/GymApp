@@ -53,6 +53,8 @@ import com.maximaozh.gymapp.ui.screens.visits.MyVisitsScreen
 import com.maximaozh.gymapp.ui.screens.visits.MyVisitsViewModel
 import com.maximaozh.gymapp.ui.screens.visits.VisitsJournalScreen
 import com.maximaozh.gymapp.ui.screens.visits.VisitsJournalViewModel
+import com.maximaozh.gymapp.ui.screens.requests.ResetRequestsScreen
+import com.maximaozh.gymapp.ui.screens.requests.ResetRequestsViewModel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -287,11 +289,22 @@ private fun MainNav(deps: AppDependencies, session: Session) {
 
 
                 entry<ResetRequestsKey> {
-                    StubScreen(
-                        title = "Заявки на сброс",
-                        hint = "Список заявок и установка пароля",
+                    val viewModel: ResetRequestsViewModel = viewModel {
+                        ResetRequestsViewModel(
+                            passwordRepository = deps.passwordRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    ResetRequestsScreen(
+                        state = state,
+                        onFilterChange = viewModel::onFilterChange,
+                        onLoadMore = viewModel::loadMore,
+                        onRefresh = viewModel::refresh,
+                        onSetPassword = viewModel::setPassword,
                     )
                 }
+
 
                 entry<ProfileKey> {
                     val viewModel: ProfileViewModel = viewModel {
