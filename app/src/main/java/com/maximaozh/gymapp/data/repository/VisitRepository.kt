@@ -8,6 +8,9 @@ import com.maximaozh.gymapp.data.remote.GymApi
 import com.maximaozh.gymapp.data.remote.dto.CheckInRequest
 import com.maximaozh.gymapp.data.remote.dto.PagedResponse
 import com.maximaozh.gymapp.data.remote.dto.VisitListItem
+import com.maximaozh.gymapp.core.SessionStore
+import com.maximaozh.gymapp.data.localdata.LocalActionType
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
 import com.maximaozh.gymapp.data.remote.safeApiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,6 +19,8 @@ class VisitRepository(
     private val api: GymApi,
     private val visitDao: VisitDao,
     private val errorParser: ErrorParser,
+    private val sessionStore: SessionStore,
+    private val localDataRepository: LocalDataRepository,
 ) {
 
     val cachedVisits: Flow<List<VisitListItem>> =
@@ -81,6 +86,16 @@ class VisitRepository(
     /** Отметка посещения (Администратор/Работник). coachId = null — без тренера. */
     suspend fun checkIn(userId: Int, coachId: Int?) {
         safeApiCall(errorParser) { api.checkIn(userId, CheckInRequest(coachId = coachId)) }
+        logAction(
+            LocalActionType.VISIT_CHECKED_IN,
+            "Пользователь №$userId, тренер: " + (coachId?.let { "№$it" } ?: "не указан"),
+        )
+    }
+
+    /** Запись в локальный журнал действий (не влияет на сетевую логику). */
+    private suspend fun logAction(type: LocalActionType, details: String) {
+        val actor = sessionStore.userId ?: return
+        runCatching { localDataRepository.log(actor, type, details) }
     }
 
     companion object {

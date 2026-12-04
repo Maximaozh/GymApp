@@ -9,6 +9,9 @@ import com.maximaozh.gymapp.data.remote.dto.ChangePasswordRequest
 import com.maximaozh.gymapp.data.remote.dto.ForgotPasswordRequest
 import com.maximaozh.gymapp.data.remote.dto.PagedResponse
 import com.maximaozh.gymapp.data.remote.dto.ResetRequestListItem
+import com.maximaozh.gymapp.core.SessionStore
+import com.maximaozh.gymapp.data.localdata.LocalActionType
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
 import com.maximaozh.gymapp.data.remote.safeApiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -17,6 +20,8 @@ class PasswordRepository(
     private val api: GymApi,
     private val resetRequestDao: ResetRequestDao,
     private val errorParser: ErrorParser,
+    private val sessionStore: SessionStore,
+    private val localDataRepository: LocalDataRepository,
 ) {
 
     /** Справочный кэш заявок («такая заявка была»), доступен без сети. */
@@ -61,6 +66,13 @@ class PasswordRepository(
         safeApiCall(errorParser) {
             api.changePassword(userId, ChangePasswordRequest(password = newPassword))
         }
+        logAction(LocalActionType.PASSWORD_CHANGED, "Пользователь №$userId")
+    }
+
+    /** Запись в локальный журнал действий (не влияет на сетевую логику). */
+    private suspend fun logAction(type: LocalActionType, details: String) {
+        val actor = sessionStore.userId ?: return
+        runCatching { localDataRepository.log(actor, type, details) }
     }
 
     private companion object {

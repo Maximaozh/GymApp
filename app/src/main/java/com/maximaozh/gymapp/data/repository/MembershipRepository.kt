@@ -10,6 +10,9 @@ import com.maximaozh.gymapp.data.remote.dto.CreateMembershipRequest
 import com.maximaozh.gymapp.data.remote.dto.ExtendMembershipRequest
 import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
 import com.maximaozh.gymapp.data.remote.dto.PagedResponse
+import com.maximaozh.gymapp.core.SessionStore
+import com.maximaozh.gymapp.data.localdata.LocalActionType
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
 import com.maximaozh.gymapp.data.remote.safeApiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,6 +21,8 @@ class MembershipRepository(
     private val api: GymApi,
     private val membershipDao: MembershipDao,
     private val errorParser: ErrorParser,
+    private val sessionStore: SessionStore,
+    private val localDataRepository: LocalDataRepository,
 ) {
 
     val cachedMemberships: Flow<List<MembershipListItem>> =
@@ -78,12 +83,22 @@ class MembershipRepository(
         }
 
     /** Создать абонемент. Возвращает id нового абонемента. */
-    suspend fun createMembership(request: CreateMembershipRequest): Int =
-        safeApiCall(errorParser) { api.createMembership(request).id }
+    suspend fun createMembership(request: CreateMembershipRequest): Int {
+        val id = safeApiCall(errorParser) { api.createMembership(request).id }
+        logAction(LocalActionType.MEMBERSHIP_CREATED, "Абонемент №$id для пользователя №${request.userId}")
+        return id
+    }
 
     /** Продлить/изменить лимит (ключ targetdate — в DTO уже учтён). */
     suspend fun extendMembership(membershipId: Int, request: ExtendMembershipRequest) {
         safeApiCall(errorParser) { api.extendMembership(membershipId, request) }
+        logAction(LocalActionType.MEMBERSHIP_EXTENDED, "Абонемент №$membershipId")
+    }
+
+    /** Запись в локальный журнал действий (не влияет на сетевую логику). */
+    private suspend fun logAction(type: LocalActionType, details: String) {
+        val actor = sessionStore.userId ?: return
+        runCatching { localDataRepository.log(actor, type, details) }
     }
 
     companion object {

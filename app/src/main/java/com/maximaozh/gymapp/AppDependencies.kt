@@ -21,6 +21,8 @@ import com.maximaozh.gymapp.data.repository.MembershipRepository
 import com.maximaozh.gymapp.data.repository.PasswordRepository
 import com.maximaozh.gymapp.data.repository.UserRepository
 import com.maximaozh.gymapp.data.repository.VisitRepository
+import com.maximaozh.gymapp.data.localdata.LocalDataDatabase
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
 
 class AppDependencies(context: Context) {
 
@@ -65,24 +67,31 @@ class AppDependencies(context: Context) {
 
     val api: GymApi by lazy { retrofit.create(GymApi::class.java) }
 
+    /** Вторая (локальная) БД: заметки и история действий. Кэш-очистка её не касается. */
+    val localDatabase: LocalDataDatabase by lazy { LocalDataDatabase.build(appContext) }
+
+    val localDataRepository: LocalDataRepository by lazy {
+        LocalDataRepository(localDatabase.noteDao(), localDatabase.actionLogDao())
+    }
+
     val authRepository: AuthRepository by lazy {
         AuthRepository(api, serverConfig, sessionStore, database, errorParser)
     }
 
     val passwordRepository: PasswordRepository by lazy {
-        PasswordRepository(api, database.resetRequestDao(), errorParser)
+        PasswordRepository(api, database.resetRequestDao(), errorParser, sessionStore, localDataRepository)
     }
 
     val userRepository: UserRepository by lazy {
-        UserRepository(api, database.userDao(), errorParser)
+        UserRepository(api, database.userDao(), errorParser, sessionStore, localDataRepository)
     }
 
     val membershipRepository: MembershipRepository by lazy {
-        MembershipRepository(api, database.membershipDao(), errorParser)
+        MembershipRepository(api, database.membershipDao(), errorParser, sessionStore, localDataRepository)
     }
 
     val visitRepository: VisitRepository by lazy {
-        VisitRepository(api, database.visitDao(), errorParser)
+        VisitRepository(api, database.visitDao(), errorParser, sessionStore, localDataRepository)
     }
 
     val dictionaryRepository: DictionaryRepository by lazy {

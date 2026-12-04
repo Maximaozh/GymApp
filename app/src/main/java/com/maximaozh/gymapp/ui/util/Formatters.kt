@@ -64,3 +64,7 @@ fun visitsWord(count: Int): String {
 }
 
 fun formatVisitsCount(count: Int): String = "$count ${visitsWord(count)}"
+
+/** Epoch millis (локальные записи БД) → «04.12.2026 15:30» в локальной зоне. */
+fun formatEpochDateTime(millis: Long): String =
+    dateTimeFormatter.format(Instant.ofEpochMilli(millis))

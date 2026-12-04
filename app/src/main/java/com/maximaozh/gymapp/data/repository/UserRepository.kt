@@ -17,11 +17,16 @@ import com.maximaozh.gymapp.data.remote.dto.UserListItem
 import com.maximaozh.gymapp.data.remote.safeApiCall
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.maximaozh.gymapp.core.SessionStore
+import com.maximaozh.gymapp.data.localdata.LocalActionType
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
 
 class UserRepository(
     private val api: GymApi,
     private val userDao: UserDao,
     private val errorParser: ErrorParser,
+    private val sessionStore: SessionStore,
+    private val localDataRepository: LocalDataRepository,
 ) {
 
     /** Кэш карточки пользователя (например, свой профиль без сети). */
@@ -69,16 +74,21 @@ class UserRepository(
         }
 
     /** Создание клиента (Администратор/Работник). Возвращает userId. */
-    suspend fun register(request: RegisterRequest): Int =
-        safeApiCall(errorParser) { api.register(request).userId }
+    suspend fun register(request: RegisterRequest): Int {
+        val userId = safeApiCall(errorParser) { api.register(request).userId }
+        logAction(LocalActionType.CLIENT_CREATED, "Клиент №$userId (${request.login})")
+        return userId
+    }
 
     suspend fun updateFullName(userId: Int, request: UpdateFullNameRequest) {
         safeApiCall(errorParser) { api.updateFullName(userId, request) }
+        logAction(LocalActionType.FULL_NAME_UPDATED, "Пользователь №$userId")
         refreshUserQuietly(userId)
     }
 
     suspend fun updateContacts(userId: Int, request: UpdateContactsRequest) {
         safeApiCall(errorParser) { api.updateContacts(userId, request) }
+        logAction(LocalActionType.CONTACTS_UPDATED, "Пользователь №$userId")
         refreshUserQuietly(userId)
     }
 
@@ -87,19 +97,34 @@ class UserRepository(
         safeApiCall(errorParser) {
             api.confirmContacts(userId, ContactsConfirmationRequest(confirmEmail, confirmPhone))
         }
+        logAction(
+            LocalActionType.CONTACTS_CONFIRMED,
+            "Пользователь №$userId (e-mail: ${confirmEmail == true}, телефон: ${confirmPhone == true})",
+        )
         refreshUserQuietly(userId)
     }
 
     /** Администратор: смена роли (targetRoleId > 1). */
     suspend fun changeRole(userId: Int, targetRoleId: Int) {
         safeApiCall(errorParser) { api.changeRole(userId, ChangeRoleRequest(targetRoleId)) }
+        logAction(LocalActionType.ROLE_CHANGED, "Пользователь №$userId → роль id=$targetRoleId")
         refreshUserQuietly(userId)
     }
 
     /** Администратор: активация/деактивация. */
     suspend fun changeStatus(userId: Int, isActive: Boolean) {
         safeApiCall(errorParser) { api.changeStatus(userId, ChangeStatusRequest(isActive)) }
+        logAction(
+            LocalActionType.STATUS_CHANGED,
+            "Пользователь №$userId: " + if (isActive) "активирован" else "деактивирован",
+        )
         refreshUserQuietly(userId)
+    }
+
+    /** Запись в локальный журнал действий (не влияет на сетевую логику). */
+    private suspend fun logAction(type: LocalActionType, details: String) {
+        val actor = sessionStore.userId ?: return
+        runCatching { localDataRepository.log(actor, type, details) }
     }
 
     /** Догрузить карточку после изменения; ошибку сети не показываем — кэш обновится позже. */
