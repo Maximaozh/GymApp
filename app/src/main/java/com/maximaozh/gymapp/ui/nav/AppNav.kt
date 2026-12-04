@@ -51,6 +51,8 @@ import com.maximaozh.gymapp.ui.screens.profile.ProfileScreen
 import com.maximaozh.gymapp.ui.screens.profile.ProfileViewModel
 import com.maximaozh.gymapp.ui.screens.visits.MyVisitsScreen
 import com.maximaozh.gymapp.ui.screens.visits.MyVisitsViewModel
+import com.maximaozh.gymapp.ui.screens.visits.VisitsJournalScreen
+import com.maximaozh.gymapp.ui.screens.visits.VisitsJournalViewModel
 import kotlinx.coroutines.launch
 
 @Composable
@@ -196,6 +198,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                             userRepository = deps.userRepository,
                             membershipRepository = deps.membershipRepository,
                             dictionaryRepository = deps.dictionaryRepository,
+                            visitRepository = deps.visitRepository,
                             authRepository = deps.authRepository,
                         )
                     }
@@ -205,12 +208,14 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                         isAdmin = session.isAdmin,
                         onBack = { backStack.removeLastOrNull() },
                         onRefresh = viewModel::refresh,
+                        onCheckIn = viewModel::checkIn,
                         onCreateMembership = { backStack.add(CreateMembershipKey(key.userId)) },
                         onChangeRole = viewModel::changeRole,
                         onToggleStatus = viewModel::changeStatus,
                         onConfirmContacts = viewModel::confirmContacts,
                     )
                 }
+
 
                 entry<CreateClientKey> {
                     val viewModel: CreateClientViewModel = viewModel {
@@ -263,11 +268,23 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                 }
 
                 entry<VisitsKey> {
-                    StubScreen(
-                        title = "Журнал посещений",
-                        hint = "Фильтры и check-in",
+                    val viewModel: VisitsJournalViewModel = viewModel {
+                        VisitsJournalViewModel(
+                            visitRepository = deps.visitRepository,
+                            dictionaryRepository = deps.dictionaryRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    VisitsJournalScreen(
+                        state = state,
+                        onSearchChange = viewModel::onSearchChange,
+                        onCoachSelected = viewModel::onCoachSelected,
+                        onLoadMore = viewModel::loadMore,
+                        onRefresh = viewModel::refresh,
                     )
                 }
+
 
                 entry<ResetRequestsKey> {
                     StubScreen(

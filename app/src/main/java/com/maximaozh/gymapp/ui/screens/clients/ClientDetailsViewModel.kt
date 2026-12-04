@@ -3,6 +3,7 @@ package com.maximaozh.gymapp.ui.screens.clients
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maximaozh.gymapp.data.remote.ApiException
+import com.maximaozh.gymapp.data.remote.dto.CoachDto
 import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
 import com.maximaozh.gymapp.data.remote.dto.RoleDto
 import com.maximaozh.gymapp.data.remote.dto.UserListItem
@@ -10,6 +11,7 @@ import com.maximaozh.gymapp.data.repository.AuthRepository
 import com.maximaozh.gymapp.data.repository.DictionaryRepository
 import com.maximaozh.gymapp.data.repository.MembershipRepository
 import com.maximaozh.gymapp.data.repository.UserRepository
+import com.maximaozh.gymapp.data.repository.VisitRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,7 @@ data class ClientDetailsUiState(
     val membership: MembershipListItem? = null,
     val membershipLoaded: Boolean = false,
     val roles: List<RoleDto> = emptyList(),
+    val coaches: List<CoachDto> = emptyList(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
@@ -33,6 +36,7 @@ class ClientDetailsViewModel(
     private val userRepository: UserRepository,
     private val membershipRepository: MembershipRepository,
     private val dictionaryRepository: DictionaryRepository,
+    private val visitRepository: VisitRepository,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
 
@@ -42,6 +46,7 @@ class ClientDetailsViewModel(
     init {
         observeCache()
         observeRoles()
+        observeCoaches()
     }
 
     fun refresh() {
@@ -75,10 +80,14 @@ class ClientDetailsViewModel(
             }
         }
 
-        // Справочник ролей нужен только админу для смены роли — грузим «тихо»
-        viewModelScope.launch {
-            runCatching { dictionaryRepository.refreshRoles() }
-        }
+        // Справочники нужны только для действий персонала — грузим «тихо»
+        viewModelScope.launch { runCatching { dictionaryRepository.refreshRoles() } }
+        viewModelScope.launch { runCatching { dictionaryRepository.refreshCoaches() } }
+    }
+
+    /** Отметка посещения (Администратор/Работник). coachId = null — без тренера. */
+    fun checkIn(coachId: Int?) {
+        runAction("Посещение отмечено") { visitRepository.checkIn(userId, coachId) }
     }
 
     fun changeRole(targetRoleId: Int) {
@@ -147,6 +156,14 @@ class ClientDetailsViewModel(
         viewModelScope.launch {
             dictionaryRepository.roles.collect { roles ->
                 _state.update { it.copy(roles = roles) }
+            }
+        }
+    }
+
+    private fun observeCoaches() {
+        viewModelScope.launch {
+            dictionaryRepository.coaches.collect { coaches ->
+                _state.update { it.copy(coaches = coaches) }
             }
         }
     }

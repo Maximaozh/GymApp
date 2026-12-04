@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.maximaozh.gymapp.data.remote.dto.CoachDto
 import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
 import com.maximaozh.gymapp.data.remote.dto.UserListItem
 import com.maximaozh.gymapp.ui.components.ConfirmDialog
@@ -48,6 +50,7 @@ fun ClientDetailsScreen(
     isAdmin: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
+    onCheckIn: (coachId: Int?) -> Unit,
     onCreateMembership: () -> Unit,
     onChangeRole: (targetRoleId: Int) -> Unit,
     onToggleStatus: (isActive: Boolean) -> Unit,
@@ -57,6 +60,7 @@ fun ClientDetailsScreen(
     LaunchedEffect(Unit) { onRefresh() }
 
     var showRoleDialog by remember { mutableStateOf(false) }
+    var showCheckInDialog by remember { mutableStateOf(false) }
     var statusTarget by remember { mutableStateOf<Boolean?>(null) }
 
     ScreenScaffold(
@@ -103,6 +107,14 @@ fun ClientDetailsScreen(
 
                 ProfileCard(profile)
                 MembershipCard(state)
+
+                OutlinedButton(
+                    onClick = { showCheckInDialog = true },
+                    enabled = !state.isSaving && profile.isActive,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Отметить посещение")
+                }
 
                 OutlinedButton(
                     onClick = onCreateMembership,
@@ -178,6 +190,18 @@ fun ClientDetailsScreen(
         }
     }
 
+    if (showCheckInDialog) {
+        CheckInDialog(
+            coaches = state.coaches,
+            isSaving = state.isSaving,
+            onDismiss = { showCheckInDialog = false },
+            onConfirm = { coachId ->
+                showCheckInDialog = false
+                onCheckIn(coachId)
+            },
+        )
+    }
+
     if (showRoleDialog) {
         val roles = state.roles.filter { it.id > 1 }
         AlertDialog(
@@ -229,6 +253,82 @@ fun ClientDetailsScreen(
                 onToggleStatus(target)
             },
             onDismiss = { statusTarget = null },
+        )
+    }
+}
+
+@Composable
+private fun CheckInDialog(
+    coaches: List<CoachDto>,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (coachId: Int?) -> Unit,
+) {
+    var selectedCoachId by remember { mutableStateOf<Int?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Отметить посещение") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                CheckInOption(
+                    label = "Без тренера",
+                    selected = selectedCoachId == null,
+                    onClick = { selectedCoachId = null },
+                )
+                coaches.forEach { coach ->
+                    CheckInOption(
+                        label = coach.fullName,
+                        selected = selectedCoachId == coach.id,
+                        onClick = { selectedCoachId = coach.id },
+                    )
+                }
+                if (coaches.isEmpty()) {
+                    Text(
+                        text = "Справочник тренеров недоступен",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isSaving,
+                onClick = { onConfirm(selectedCoachId) },
+            ) {
+                Text("Отметить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
+@Composable
+private fun CheckInOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(start = 8.dp),
         )
     }
 }
