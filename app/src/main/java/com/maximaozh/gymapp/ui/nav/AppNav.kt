@@ -31,11 +31,16 @@ import com.maximaozh.gymapp.AppDependencies
 import com.maximaozh.gymapp.core.Roles
 import com.maximaozh.gymapp.core.Session
 import com.maximaozh.gymapp.ui.components.StubScreen
+import com.maximaozh.gymapp.ui.screens.home.HomeScreen
+import com.maximaozh.gymapp.ui.screens.home.HomeViewModel
 import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordScreen
 import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordViewModel
 import com.maximaozh.gymapp.ui.screens.login.LoginScreen
 import com.maximaozh.gymapp.ui.screens.login.LoginViewModel
 import com.maximaozh.gymapp.ui.screens.profile.ProfileScreen
+import com.maximaozh.gymapp.ui.screens.profile.ProfileViewModel
+import com.maximaozh.gymapp.ui.screens.visits.MyVisitsScreen
+import com.maximaozh.gymapp.ui.screens.visits.MyVisitsViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -134,16 +139,31 @@ private fun MainNav(deps: AppDependencies, session: Session) {
             ),
             entryProvider = entryProvider<NavKey> {
                 entry<HomeKey> {
-                    StubScreen(
-                        title = "Главная",
-                        hint = "Карточка клиента и активный абонемент ",
-                    )
+                    val viewModel: HomeViewModel = viewModel {
+                        HomeViewModel(
+                            userId = session.userId,
+                            userRepository = deps.userRepository,
+                            membershipRepository = deps.membershipRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    HomeScreen(state = state, onRefresh = viewModel::refresh)
                 }
 
                 entry<MyVisitsKey> {
-                    StubScreen(
-                        title = "Мои посещения",
-                        hint = "История посещений клиента",
+                    val viewModel: MyVisitsViewModel = viewModel {
+                        MyVisitsViewModel(
+                            userId = session.userId,
+                            visitRepository = deps.visitRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    MyVisitsScreen(
+                        state = state,
+                        onLoadMore = viewModel::loadMore,
+                        onRefresh = viewModel::refresh,
                     )
                 }
 
@@ -164,7 +184,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                 entry<VisitsKey> {
                     StubScreen(
                         title = "Журнал посещений",
-                        hint = "Фильтры и check-in",
+                        hint = "Фильтры и check-in ",
                     )
                 }
 
@@ -176,9 +196,20 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                 }
 
                 entry<ProfileKey> {
+                    val viewModel: ProfileViewModel = viewModel {
+                        ProfileViewModel(
+                            userId = session.userId,
+                            userRepository = deps.userRepository,
+                            authRepository = deps.authRepository,
+                        )
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
                     ProfileScreen(
-                        session = session,
+                        state = state,
                         serverUrl = deps.serverConfig.serverUrl,
+                        onRefresh = viewModel::refresh,
+                        onUpdateFullName = viewModel::updateFullName,
+                        onUpdateContacts = viewModel::updateContacts,
                         onLogout = { scope.launch { deps.authRepository.logout() } },
                     )
                 }
