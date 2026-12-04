@@ -36,12 +36,16 @@ import androidx.compose.ui.unit.dp
 import com.maximaozh.gymapp.data.remote.dto.ResetRequestListItem
 import com.maximaozh.gymapp.ui.components.PagedListSection
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
+import com.maximaozh.gymapp.ui.components.UiEvent
+import com.maximaozh.gymapp.ui.components.UiEventsCollector
 import com.maximaozh.gymapp.ui.util.Validators
 import com.maximaozh.gymapp.ui.util.formatDateTime
+import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun ResetRequestsScreen(
     state: ResetRequestsUiState,
+    events: SharedFlow<UiEvent>,
     onFilterChange: (Boolean) -> Unit,
     onLoadMore: () -> Unit,
     onRefresh: () -> Unit,
@@ -51,6 +55,8 @@ fun ResetRequestsScreen(
     LaunchedEffect(Unit) { onRefresh() }
 
     var passwordTarget by remember { mutableStateOf<ResetRequestListItem?>(null) }
+
+    UiEventsCollector(events = events)
 
     ScreenScaffold(
         title = "Заявки на сброс",
@@ -91,26 +97,6 @@ fun ResetRequestsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
-
-            val actionError = state.actionError
-            if (actionError != null) {
-                Text(
-                    text = actionError,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-
-            val message = state.message
-            if (message != null) {
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
 
             PagedListSection(
                 items = state.items,

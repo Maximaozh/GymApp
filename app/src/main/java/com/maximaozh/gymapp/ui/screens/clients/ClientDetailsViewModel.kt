@@ -12,8 +12,12 @@ import com.maximaozh.gymapp.data.repository.DictionaryRepository
 import com.maximaozh.gymapp.data.repository.MembershipRepository
 import com.maximaozh.gymapp.data.repository.UserRepository
 import com.maximaozh.gymapp.data.repository.VisitRepository
+import com.maximaozh.gymapp.ui.components.UiEvent
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,8 +31,6 @@ data class ClientDetailsUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
-    val actionError: String? = null,
-    val message: String? = null,
 )
 
 class ClientDetailsViewModel(
@@ -43,6 +45,11 @@ class ClientDetailsViewModel(
     private val _state = MutableStateFlow(ClientDetailsUiState())
     val state: StateFlow<ClientDetailsUiState> = _state.asStateFlow()
 
+    private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 1)
+
+    /** Разовые сообщения о результатах действий персонала. */
+    val events: SharedFlow<UiEvent> = _events.asSharedFlow()
+
     init {
         observeCache()
         observeRoles()
@@ -51,7 +58,7 @@ class ClientDetailsViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null, actionError = null) }
+            _state.update { it.copy(isLoading = true, error = null) }
             try {
                 val profile = userRepository.refreshUser(userId)
                 val membership = membershipRepository.refreshActiveMembership(userId)
@@ -109,24 +116,22 @@ class ClientDetailsViewModel(
         if (_state.value.isSaving) return
 
         viewModelScope.launch {
-            _state.update { it.copy(isSaving = true, actionError = null, message = null) }
+            _state.update { it.copy(isSaving = true) }
             try {
                 block()
-                _state.update { it.copy(isSaving = false, message = successMessage) }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Message(successMessage))
                 refresh()
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
                     authRepository.forceLogout()
                     return@launch
                 }
-                _state.update { it.copy(isSaving = false, actionError = e.message) }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error(e.message))
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        actionError = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
-                    )
-                }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error("Неожиданная ошибка: ${e.message ?: e::class.simpleName}"))
             }
         }
     }

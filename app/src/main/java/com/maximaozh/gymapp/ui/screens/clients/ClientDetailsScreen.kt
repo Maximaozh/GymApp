@@ -40,13 +40,17 @@ import com.maximaozh.gymapp.ui.components.InfoRow
 import com.maximaozh.gymapp.ui.components.LoadingBox
 import com.maximaozh.gymapp.ui.components.MembershipStateBadge
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
+import com.maximaozh.gymapp.ui.components.UiEvent
+import com.maximaozh.gymapp.ui.components.UiEventsCollector
 import com.maximaozh.gymapp.ui.util.formatDate
 import com.maximaozh.gymapp.ui.util.formatDateTime
 import com.maximaozh.gymapp.ui.util.formatPhone
+import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun ClientDetailsScreen(
     state: ClientDetailsUiState,
+    events: SharedFlow<UiEvent>,
     isAdmin: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -62,6 +66,8 @@ fun ClientDetailsScreen(
     var showRoleDialog by remember { mutableStateOf(false) }
     var showCheckInDialog by remember { mutableStateOf(false) }
     var statusTarget by remember { mutableStateOf<Boolean?>(null) }
+
+    UiEventsCollector(events = events)
 
     ScreenScaffold(
         title = "Карточка клиента",
@@ -159,24 +165,6 @@ fun ClientDetailsScreen(
                     ) {
                         Text(if (profile.isActive) "Деактивировать" else "Активировать")
                     }
-                }
-
-                val actionError = state.actionError
-                if (actionError != null) {
-                    Text(
-                        text = actionError,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-
-                val message = state.message
-                if (message != null) {
-                    Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
                 }
 
                 if (loadError != null) {

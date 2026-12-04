@@ -8,8 +8,12 @@ import com.maximaozh.gymapp.data.remote.dto.UpdateFullNameRequest
 import com.maximaozh.gymapp.data.remote.dto.UserListItem
 import com.maximaozh.gymapp.data.repository.AuthRepository
 import com.maximaozh.gymapp.data.repository.UserRepository
+import com.maximaozh.gymapp.ui.components.UiEvent
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -19,8 +23,6 @@ data class ProfileUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
-    val saveError: String? = null,
-    val message: String? = null,
 )
 
 class ProfileViewModel(
@@ -31,6 +33,11 @@ class ProfileViewModel(
 
     private val _state = MutableStateFlow(ProfileUiState())
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 1)
+
+    /** Разовые сообщения об успехе/ошибке сохранения. */
+    val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
     init {
         observeCache()
@@ -64,7 +71,7 @@ class ProfileViewModel(
         if (_state.value.isSaving) return
 
         viewModelScope.launch {
-            _state.update { it.copy(isSaving = true, saveError = null, message = null) }
+            _state.update { it.copy(isSaving = true) }
             try {
                 userRepository.updateFullName(
                     userId = userId,
@@ -75,26 +82,18 @@ class ProfileViewModel(
                     ),
                 )
                 val cached = userRepository.getCachedUser(userId)
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        profile = cached ?: it.profile,
-                        message = "ФИО обновлено",
-                    )
-                }
+                _state.update { it.copy(isSaving = false, profile = cached ?: it.profile) }
+                _events.tryEmit(UiEvent.Message("ФИО обновлено"))
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
                     authRepository.forceLogout()
                     return@launch
                 }
-                _state.update { it.copy(isSaving = false, saveError = e.message) }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error(e.message))
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        saveError = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
-                    )
-                }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error("Неожиданная ошибка: ${e.message ?: e::class.simpleName}"))
             }
         }
     }
@@ -108,35 +107,29 @@ class ProfileViewModel(
         )
 
         if (request.email == null && request.phoneNumber == null) {
-            _state.update { it.copy(saveError = "Укажите e-mail или телефон") }
+            _events.tryEmit(UiEvent.Error("Укажите e-mail или телефон"))
             return
         }
 
         viewModelScope.launch {
-            _state.update { it.copy(isSaving = true, saveError = null, message = null) }
+            _state.update { it.copy(isSaving = true) }
             try {
                 userRepository.updateContacts(userId = userId, request = request)
                 val cached = userRepository.getCachedUser(userId)
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        profile = cached ?: it.profile,
-                        message = "Контакты обновлены. Подтверждение сброшено — требуется администратор.",
-                    )
-                }
+                _state.update { it.copy(isSaving = false, profile = cached ?: it.profile) }
+                _events.tryEmit(
+                    UiEvent.Message("Контакты обновлены. Подтверждение сброшено — требуется администратор."),
+                )
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
                     authRepository.forceLogout()
                     return@launch
                 }
-                _state.update { it.copy(isSaving = false, saveError = e.message) }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error(e.message))
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        saveError = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
-                    )
-                }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error("Неожиданная ошибка: ${e.message ?: e::class.simpleName}"))
             }
         }
     }

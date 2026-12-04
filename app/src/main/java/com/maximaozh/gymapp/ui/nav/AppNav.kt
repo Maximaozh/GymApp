@@ -1,5 +1,6 @@
 package com.maximaozh.gymapp.ui.nav
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -14,11 +15,13 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -28,6 +31,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.maximaozh.gymapp.AppDependencies
+import com.maximaozh.gymapp.core.AuthEvent
 import com.maximaozh.gymapp.core.Roles
 import com.maximaozh.gymapp.core.Session
 import com.maximaozh.gymapp.ui.components.StubScreen
@@ -60,6 +64,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun AppNav(deps: AppDependencies) {
     val session by deps.authRepository.session.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(deps.authRepository) {
+        deps.authRepository.events.collect { event ->
+            val text = when (event) {
+                AuthEvent.LoggedOut -> "Вы вышли из аккаунта"
+                AuthEvent.SessionExpired -> "Сессия истекла — войдите снова"
+            }
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val current = session
     if (current == null) {
         AuthNav(deps)
@@ -207,6 +223,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     ClientDetailsScreen(
                         state = state,
+                        events = viewModel.events,
                         isAdmin = session.isAdmin,
                         onBack = { backStack.removeLastOrNull() },
                         onRefresh = viewModel::refresh,
@@ -240,6 +257,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     MembershipsScreen(
                         state = state,
+                        events = viewModel.events,
                         onSearchChange = viewModel::onSearchChange,
                         onFilterChange = viewModel::onFilterChange,
                         onLoadMore = viewModel::loadMore,
@@ -298,6 +316,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     ResetRequestsScreen(
                         state = state,
+                        events = viewModel.events,
                         onFilterChange = viewModel::onFilterChange,
                         onLoadMore = viewModel::loadMore,
                         onRefresh = viewModel::refresh,
@@ -317,6 +336,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     ProfileScreen(
                         state = state,
+                        events = viewModel.events,
                         serverUrl = deps.serverConfig.serverUrl,
                         onRefresh = viewModel::refresh,
                         onUpdateFullName = viewModel::updateFullName,

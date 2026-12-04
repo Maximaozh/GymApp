@@ -1,5 +1,6 @@
 package com.maximaozh.gymapp.data.repository
 
+import com.maximaozh.gymapp.core.AuthEvent
 import com.maximaozh.gymapp.core.ServerConfig
 import com.maximaozh.gymapp.core.Session
 import com.maximaozh.gymapp.core.SessionStore
@@ -10,7 +11,10 @@ import com.maximaozh.gymapp.data.remote.GymApi
 import com.maximaozh.gymapp.data.remote.dto.LoginRequest
 import com.maximaozh.gymapp.data.remote.safeApiCall
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
 class AuthRepository(
@@ -25,6 +29,11 @@ class AuthRepository(
     val currentSession: Session? get() = sessionStore.current
     val userId: Int? get() = sessionStore.userId
     val isLoggedIn: Boolean get() = sessionStore.isLoggedIn
+
+    private val _events = MutableSharedFlow<AuthEvent>(extraBufferCapacity = 1)
+
+    /** Разовые события входа/выхода — подписывается AppNav. */
+    val events: SharedFlow<AuthEvent> = _events.asSharedFlow()
 
     /**
      * Вход. Если адрес сервера указан — сохраняется сразу, чтобы запрос ушёл по нему.
@@ -71,6 +80,7 @@ class AuthRepository(
         }
         sessionStore.clear()
         clearCache()
+        _events.tryEmit(AuthEvent.LoggedOut)
     }
 
     private suspend fun clearCache() {
@@ -80,5 +90,6 @@ class AuthRepository(
     suspend fun forceLogout() {
         sessionStore.clear()
         clearCache()
+        _events.tryEmit(AuthEvent.SessionExpired)
     }
 }

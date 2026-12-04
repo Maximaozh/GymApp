@@ -6,9 +6,13 @@ import com.maximaozh.gymapp.data.remote.ApiException
 import com.maximaozh.gymapp.data.remote.dto.ResetRequestListItem
 import com.maximaozh.gymapp.data.repository.AuthRepository
 import com.maximaozh.gymapp.data.repository.PasswordRepository
+import com.maximaozh.gymapp.ui.components.UiEvent
 import com.maximaozh.gymapp.ui.util.Validators
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -21,8 +25,6 @@ data class ResetRequestsUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val isSaving: Boolean = false,
-    val actionError: String? = null,
-    val message: String? = null,
 )
 
 class ResetRequestsViewModel(
@@ -32,6 +34,11 @@ class ResetRequestsViewModel(
 
     private val _state = MutableStateFlow(ResetRequestsUiState())
     val state: StateFlow<ResetRequestsUiState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 1)
+
+    /** Разовые сообщения об установке пароля. */
+    val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
     fun onFilterChange(onlyUnprocessed: Boolean) {
         if (_state.value.onlyUnprocessed == onlyUnprocessed) return
@@ -55,34 +62,29 @@ class ResetRequestsViewModel(
 
         val validationError = Validators.password(newPassword)
         if (validationError != null) {
-            _state.update { it.copy(actionError = validationError) }
+            _events.tryEmit(UiEvent.Error(validationError))
             return
         }
 
         viewModelScope.launch {
-            _state.update { it.copy(isSaving = true, actionError = null, message = null) }
+            _state.update { it.copy(isSaving = true) }
             try {
                 passwordRepository.changePassword(userId, newPassword)
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        message = "Пароль установлен. Сессии пользователя отозваны, заявка закрыта.",
-                    )
-                }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(
+                    UiEvent.Message("Пароль установлен. Сессии пользователя отозваны, заявка закрыта."),
+                )
                 refresh()
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
                     authRepository.forceLogout()
                     return@launch
                 }
-                _state.update { it.copy(isSaving = false, actionError = e.message) }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error(e.message))
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        actionError = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
-                    )
-                }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error("Неожиданная ошибка: ${e.message ?: e::class.simpleName}"))
             }
         }
     }

@@ -41,12 +41,16 @@ import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
 import com.maximaozh.gymapp.ui.components.MembershipStateBadge
 import com.maximaozh.gymapp.ui.components.PagedListSection
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
+import com.maximaozh.gymapp.ui.components.UiEvent
+import com.maximaozh.gymapp.ui.components.UiEventsCollector
 import com.maximaozh.gymapp.ui.util.formatDate
+import kotlinx.coroutines.flow.SharedFlow
 import java.time.Instant
 
 @Composable
 fun MembershipsScreen(
     state: MembershipsUiState,
+    events: SharedFlow<UiEvent>,
     onSearchChange: (String) -> Unit,
     onFilterChange: (MembershipFilter) -> Unit,
     onLoadMore: () -> Unit,
@@ -57,6 +61,8 @@ fun MembershipsScreen(
     LaunchedEffect(Unit) { onRefresh() }
 
     var extendTarget by remember { mutableStateOf<MembershipListItem?>(null) }
+
+    UiEventsCollector(events = events)
 
     ScreenScaffold(
         title = "Абонементы",
@@ -117,26 +123,6 @@ fun MembershipsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-
-            val actionError = state.actionError
-            if (actionError != null) {
-                Text(
-                    text = actionError,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            val message = state.message
-            if (message != null) {
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
 
             PagedListSection(
                 items = state.items,

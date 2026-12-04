@@ -7,10 +7,14 @@ import com.maximaozh.gymapp.data.remote.dto.ExtendMembershipRequest
 import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
 import com.maximaozh.gymapp.data.repository.AuthRepository
 import com.maximaozh.gymapp.data.repository.MembershipRepository
+import com.maximaozh.gymapp.ui.components.UiEvent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -27,8 +31,6 @@ data class MembershipsUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val isSaving: Boolean = false,
-    val actionError: String? = null,
-    val message: String? = null,
 )
 
 class MembershipsViewModel(
@@ -38,6 +40,11 @@ class MembershipsViewModel(
 
     private val _state = MutableStateFlow(MembershipsUiState())
     val state: StateFlow<MembershipsUiState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 1)
+
+    /** Разовые сообщения о продлении/изменении лимита. */
+    val events: SharedFlow<UiEvent> = _events.asSharedFlow()
 
     private var searchJob: Job? = null
 
@@ -83,34 +90,32 @@ class MembershipsViewModel(
         }
 
         if (validationError != null) {
-            _state.update { it.copy(actionError = validationError) }
+            _events.tryEmit(UiEvent.Error(validationError))
             return
         }
 
         val targetDate = targetDateMillis?.let { Instant.ofEpochMilli(it).toString() }
 
         viewModelScope.launch {
-            _state.update { it.copy(isSaving = true, actionError = null, message = null) }
+            _state.update { it.copy(isSaving = true) }
             try {
                 membershipRepository.extendMembership(
                     membershipId = membershipId,
                     request = ExtendMembershipRequest(targetDate = targetDate, targetLimit = limit),
                 )
-                _state.update { it.copy(isSaving = false, message = "Абонемент обновлён") }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Message("Абонемент обновлён"))
                 refresh()
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
                     authRepository.forceLogout()
                     return@launch
                 }
-                _state.update { it.copy(isSaving = false, actionError = e.message) }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error(e.message))
             } catch (e: Exception) {
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        actionError = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
-                    )
-                }
+                _state.update { it.copy(isSaving = false) }
+                _events.tryEmit(UiEvent.Error("Неожиданная ошибка: ${e.message ?: e::class.simpleName}"))
             }
         }
     }

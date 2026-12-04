@@ -35,12 +35,16 @@ import com.maximaozh.gymapp.ui.components.ErrorBox
 import com.maximaozh.gymapp.ui.components.InfoRow
 import com.maximaozh.gymapp.ui.components.LoadingBox
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
+import com.maximaozh.gymapp.ui.components.UiEvent
+import com.maximaozh.gymapp.ui.components.UiEventsCollector
 import com.maximaozh.gymapp.ui.util.Validators
 import com.maximaozh.gymapp.ui.util.formatPhone
+import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
 fun ProfileScreen(
     state: ProfileUiState,
+    events: SharedFlow<UiEvent>,
     serverUrl: String,
     onRefresh: () -> Unit,
     onUpdateFullName: (firstName: String, lastName: String, patronymic: String) -> Unit,
@@ -50,6 +54,8 @@ fun ProfileScreen(
 ) {
     var showFullNameDialog by remember { mutableStateOf(false) }
     var showContactsDialog by remember { mutableStateOf(false) }
+
+    UiEventsCollector(events = events)
 
     ScreenScaffold(
         title = "Профиль",
@@ -137,24 +143,6 @@ fun ProfileScreen(
                     ) {
                         Text("Контакты")
                     }
-                }
-
-                val saveError = state.saveError
-                if (saveError != null) {
-                    Text(
-                        text = saveError,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-
-                val message = state.message
-                if (message != null) {
-                    Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
                 }
 
                 if (loadError != null) {
