@@ -14,6 +14,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.util.concurrent.TimeUnit
 import com.maximaozh.gymapp.data.remote.GymApi
+import com.maximaozh.gymapp.data.local.GymDatabase
 
 class AppDependencies(context: Context) {
 
@@ -21,6 +22,8 @@ class AppDependencies(context: Context) {
 
     val serverConfig: ServerConfig by lazy { ServerConfig(appContext) }
     val sessionStore: SessionStore by lazy { SessionStore(appContext) }
+
+    val database: GymDatabase by lazy { GymDatabase.build(appContext) }
 
     val moshi: Moshi by lazy {
         Moshi.Builder()
