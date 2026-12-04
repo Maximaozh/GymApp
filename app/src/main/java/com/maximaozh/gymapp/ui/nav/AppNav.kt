@@ -1,0 +1,217 @@
+package com.maximaozh.gymapp.ui.nav
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.maximaozh.gymapp.AppDependencies
+import com.maximaozh.gymapp.core.Roles
+import com.maximaozh.gymapp.core.Session
+import com.maximaozh.gymapp.ui.components.StubScreen
+import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordScreen
+import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordViewModel
+import com.maximaozh.gymapp.ui.screens.login.LoginScreen
+import com.maximaozh.gymapp.ui.screens.login.LoginViewModel
+import com.maximaozh.gymapp.ui.screens.profile.ProfileScreen
+import kotlinx.coroutines.launch
+
+/**
+ * Корневая навигация: есть сессия → основной экран с вкладками, нет → вход.
+ * Выход или forceLogout() (при 401) автоматически вернут на экран входа.
+ */
+@Composable
+fun AppNav(deps: AppDependencies) {
+    val session by deps.authRepository.session.collectAsStateWithLifecycle()
+    val current = session
+    if (current == null) {
+        AuthNav(deps)
+    } else {
+        MainNav(deps, current)
+    }
+}
+
+@Composable
+private fun AuthNav(deps: AppDependencies) {
+    val backStack = rememberNavBackStack(LoginKey)
+
+    NavDisplay(
+        backStack = backStack,
+        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+            rememberViewModelStoreNavEntryDecorator<NavKey>(),
+        ),
+        entryProvider = entryProvider<NavKey> {
+            entry<LoginKey> {
+                val viewModel: LoginViewModel = viewModel {
+                    LoginViewModel(deps.authRepository, deps.serverConfig)
+                }
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                LoginScreen(
+                    state = state,
+                    onServerUrlChange = viewModel::onServerUrlChange,
+                    onLoginChange = viewModel::onLoginChange,
+                    onPasswordChange = viewModel::onPasswordChange,
+                    onSubmit = viewModel::submit,
+                    onForgotPassword = { backStack.add(ForgotPasswordKey) },
+                )
+            }
+
+            entry<ForgotPasswordKey> {
+                val viewModel: ForgotPasswordViewModel = viewModel {
+                    ForgotPasswordViewModel(deps.passwordRepository)
+                }
+                val state by viewModel.state.collectAsStateWithLifecycle()
+                ForgotPasswordScreen(
+                    state = state,
+                    onLoginChange = viewModel::onLoginChange,
+                    onSubmit = viewModel::submit,
+                    onBack = { backStack.removeLastOrNull() },
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun MainNav(deps: AppDependencies, session: Session) {
+    val tabs = remember(session.role) { tabsForRole(session.role) }
+    val backStack = rememberNavBackStack(tabs.first().key)
+    val scope = rememberCoroutineScope()
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                val rootKey = backStack.firstOrNull()
+                tabs.forEach { tab ->
+                    NavigationBarItem(
+                        selected = rootKey == tab.key,
+                        onClick = {
+                            if (backStack.firstOrNull() != tab.key) {
+                                backStack.clear()
+                                backStack.add(tab.key)
+                            }
+                        },
+                        icon = {
+                            Icon(imageVector = tab.icon, contentDescription = tab.label)
+                        },
+                        label = { Text(tab.label) },
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.padding(innerPadding),
+            onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                rememberViewModelStoreNavEntryDecorator<NavKey>(),
+            ),
+            entryProvider = entryProvider<NavKey> {
+                entry<HomeKey> {
+                    StubScreen(
+                        title = "Главная",
+                        hint = "Карточка клиента и активный абонемент ",
+                    )
+                }
+
+                entry<MyVisitsKey> {
+                    StubScreen(
+                        title = "Мои посещения",
+                        hint = "История посещений клиента",
+                    )
+                }
+
+                entry<ClientsKey> {
+                    StubScreen(
+                        title = "Клиенты",
+                        hint = "Поиск, карточка клиента и регистрация",
+                    )
+                }
+
+                entry<MembershipsKey> {
+                    StubScreen(
+                        title = "Абонементы",
+                        hint = "Список, создание и продление",
+                    )
+                }
+
+                entry<VisitsKey> {
+                    StubScreen(
+                        title = "Журнал посещений",
+                        hint = "Фильтры и check-in",
+                    )
+                }
+
+                entry<ResetRequestsKey> {
+                    StubScreen(
+                        title = "Заявки на сброс",
+                        hint = "Список заявок и установка пароля",
+                    )
+                }
+
+                entry<ProfileKey> {
+                    ProfileScreen(
+                        session = session,
+                        serverUrl = deps.serverConfig.serverUrl,
+                        onLogout = { scope.launch { deps.authRepository.logout() } },
+                    )
+                }
+            },
+        )
+    }
+}
+
+private data class TabItem(
+    val key: NavKey,
+    val label: String,
+    val icon: ImageVector,
+)
+
+private fun tabsForRole(role: String): List<TabItem> = when (role) {
+    Roles.ADMIN -> listOf(
+        TabItem(ClientsKey, "Клиенты", Icons.Filled.Person),
+        TabItem(MembershipsKey, "Абонементы", Icons.Filled.Star),
+        TabItem(VisitsKey, "Посещения", Icons.Filled.DateRange),
+        TabItem(ResetRequestsKey, "Заявки", Icons.Filled.Lock),
+        TabItem(ProfileKey, "Профиль", Icons.Filled.AccountCircle),
+    )
+
+    Roles.STAFF -> listOf(
+        TabItem(ClientsKey, "Клиенты", Icons.Filled.Person),
+        TabItem(MembershipsKey, "Абонементы", Icons.Filled.Star),
+        TabItem(VisitsKey, "Посещения", Icons.Filled.DateRange),
+        TabItem(ProfileKey, "Профиль", Icons.Filled.AccountCircle),
+    )
+
+    else -> listOf(
+        TabItem(HomeKey, "Главная", Icons.Filled.Home),
+        TabItem(MyVisitsKey, "Посещения", Icons.Filled.DateRange),
+        TabItem(ProfileKey, "Профиль", Icons.Filled.AccountCircle),
+    )
+}

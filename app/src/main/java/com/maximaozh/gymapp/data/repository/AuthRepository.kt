@@ -76,4 +76,9 @@ class AuthRepository(
     private suspend fun clearCache() {
         withContext(Dispatchers.IO) { database.clearAllTables() }
     }
+
+    suspend fun forceLogout() {
+        sessionStore.clear()
+        clearCache()
+    }
 }
