@@ -1,0 +1,153 @@
+package com.maximaozh.gymapp.ui.screens.clients
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.maximaozh.gymapp.data.remote.ApiException
+import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
+import com.maximaozh.gymapp.data.remote.dto.RoleDto
+import com.maximaozh.gymapp.data.remote.dto.UserListItem
+import com.maximaozh.gymapp.data.repository.AuthRepository
+import com.maximaozh.gymapp.data.repository.DictionaryRepository
+import com.maximaozh.gymapp.data.repository.MembershipRepository
+import com.maximaozh.gymapp.data.repository.UserRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ClientDetailsUiState(
+    val profile: UserListItem? = null,
+    val membership: MembershipListItem? = null,
+    val membershipLoaded: Boolean = false,
+    val roles: List<RoleDto> = emptyList(),
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
+    val error: String? = null,
+    val actionError: String? = null,
+    val message: String? = null,
+)
+
+class ClientDetailsViewModel(
+    private val userId: Int,
+    private val userRepository: UserRepository,
+    private val membershipRepository: MembershipRepository,
+    private val dictionaryRepository: DictionaryRepository,
+    private val authRepository: AuthRepository,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(ClientDetailsUiState())
+    val state: StateFlow<ClientDetailsUiState> = _state.asStateFlow()
+
+    init {
+        observeCache()
+        observeRoles()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null, actionError = null) }
+            try {
+                val profile = userRepository.refreshUser(userId)
+                val membership = membershipRepository.refreshActiveMembership(userId)
+                _state.update {
+                    it.copy(
+                        profile = profile,
+                        membership = membership,
+                        membershipLoaded = true,
+                        isLoading = false,
+                        error = null,
+                    )
+                }
+            } catch (e: ApiException) {
+                if (e.isUnauthorized) {
+                    authRepository.forceLogout()
+                    return@launch
+                }
+                _state.update { it.copy(isLoading = false, error = e.message) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        error = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
+                    )
+                }
+            }
+        }
+
+        // Справочник ролей нужен только админу для смены роли — грузим «тихо»
+        viewModelScope.launch {
+            runCatching { dictionaryRepository.refreshRoles() }
+        }
+    }
+
+    fun changeRole(targetRoleId: Int) {
+        runAction("Роль изменена") { userRepository.changeRole(userId, targetRoleId) }
+    }
+
+    fun changeStatus(isActive: Boolean) {
+        val message = if (isActive) "Пользователь активирован" else "Пользователь деактивирован"
+        runAction(message) { userRepository.changeStatus(userId, isActive) }
+    }
+
+    fun confirmContacts(confirmEmail: Boolean?, confirmPhone: Boolean?) {
+        runAction("Контакты подтверждены") {
+            userRepository.confirmContacts(userId, confirmEmail, confirmPhone)
+        }
+    }
+
+    private fun runAction(successMessage: String, block: suspend () -> Unit) {
+        if (_state.value.isSaving) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isSaving = true, actionError = null, message = null) }
+            try {
+                block()
+                _state.update { it.copy(isSaving = false, message = successMessage) }
+                refresh()
+            } catch (e: ApiException) {
+                if (e.isUnauthorized) {
+                    authRepository.forceLogout()
+                    return@launch
+                }
+                _state.update { it.copy(isSaving = false, actionError = e.message) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        actionError = "Неожиданная ошибка: ${e.message ?: e::class.simpleName}",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun observeCache() {
+        viewModelScope.launch {
+            userRepository.observeCachedUser(userId).collect { cached ->
+                if (cached != null) {
+                    _state.update { current ->
+                        if (current.profile == null) current.copy(profile = cached) else current
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            membershipRepository.observeCachedLatestMembership(userId).collect { cached ->
+                if (cached != null) {
+                    _state.update { current ->
+                        if (!current.membershipLoaded) current.copy(membership = cached) else current
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeRoles() {
+        viewModelScope.launch {
+            dictionaryRepository.roles.collect { roles ->
+                _state.update { it.copy(roles = roles) }
+            }
+        }
+    }
+}
