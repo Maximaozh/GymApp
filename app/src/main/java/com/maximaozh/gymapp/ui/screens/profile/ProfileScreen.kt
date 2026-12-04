@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.maximaozh.gymapp.ui.components.ConfirmDialog
 import com.maximaozh.gymapp.ui.components.EmptyBox
 import com.maximaozh.gymapp.ui.components.ErrorBox
 import com.maximaozh.gymapp.ui.components.InfoRow
@@ -49,11 +50,15 @@ fun ProfileScreen(
     onRefresh: () -> Unit,
     onUpdateFullName: (firstName: String, lastName: String, patronymic: String) -> Unit,
     onUpdateContacts: (email: String, phoneNumber: String) -> Unit,
+    onOpenNotes: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onClearLocalData: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showFullNameDialog by remember { mutableStateOf(false) }
     var showContactsDialog by remember { mutableStateOf(false) }
+    var showClearLocalDataDialog by remember { mutableStateOf(false) }
 
     UiEventsCollector(events = events)
 
@@ -145,6 +150,27 @@ fun ProfileScreen(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = onOpenNotes,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Мои заметки")
+                }
+                OutlinedButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("История действий")
+                }
+                OutlinedButton(
+                    onClick = { showClearLocalDataDialog = true },
+                    enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Очистить локальные данные", color = MaterialTheme.colorScheme.error)
+                }
+
                 if (loadError != null) {
                     Text(
                         text = loadError,
@@ -198,6 +224,21 @@ fun ProfileScreen(
                 },
             )
         }
+    }
+
+    if (showClearLocalDataDialog) {
+        ConfirmDialog(
+            title = "Очистить локальные данные?",
+            text = "Будут удалены ваши заметки и история действий на этом устройстве. " +
+                "Данные сервера (клиенты, абонементы, посещения) не затрагиваются.",
+            confirmLabel = "Очистить",
+            isDestructive = true,
+            onConfirm = {
+                showClearLocalDataDialog = false
+                onClearLocalData()
+            },
+            onDismiss = { showClearLocalDataDialog = false },
+        )
     }
 }
 

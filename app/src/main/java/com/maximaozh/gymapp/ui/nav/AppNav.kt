@@ -43,6 +43,10 @@ import com.maximaozh.gymapp.ui.screens.clients.CreateClientScreen
 import com.maximaozh.gymapp.ui.screens.clients.CreateClientViewModel
 import com.maximaozh.gymapp.ui.screens.home.HomeScreen
 import com.maximaozh.gymapp.ui.screens.home.HomeViewModel
+import com.maximaozh.gymapp.ui.screens.history.HistoryScreen
+import com.maximaozh.gymapp.ui.screens.history.HistoryViewModel
+import com.maximaozh.gymapp.ui.screens.notes.NotesScreen
+import com.maximaozh.gymapp.ui.screens.notes.NotesViewModel
 import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordScreen
 import com.maximaozh.gymapp.ui.screens.login.ForgotPasswordViewModel
 import com.maximaozh.gymapp.ui.screens.login.LoginScreen
@@ -217,6 +221,8 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                             membershipRepository = deps.membershipRepository,
                             dictionaryRepository = deps.dictionaryRepository,
                             visitRepository = deps.visitRepository,
+                            actorUserId = session.userId,
+                            localDataRepository = deps.localDataRepository,
                             authRepository = deps.authRepository,
                         )
                     }
@@ -232,6 +238,8 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                         onChangeRole = viewModel::changeRole,
                         onToggleStatus = viewModel::changeStatus,
                         onConfirmContacts = viewModel::confirmContacts,
+                        onAddNote = viewModel::addNote,
+                        onDeleteNote = viewModel::deleteNote,
                     )
                 }
 
@@ -330,6 +338,7 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                         ProfileViewModel(
                             userId = session.userId,
                             userRepository = deps.userRepository,
+                            localDataRepository = deps.localDataRepository,
                             authRepository = deps.authRepository,
                         )
                     }
@@ -341,7 +350,37 @@ private fun MainNav(deps: AppDependencies, session: Session) {
                         onRefresh = viewModel::refresh,
                         onUpdateFullName = viewModel::updateFullName,
                         onUpdateContacts = viewModel::updateContacts,
+                        onOpenNotes = { backStack.add(NotesKey) },
+                        onOpenHistory = { backStack.add(HistoryKey) },
+                        onClearLocalData = viewModel::clearLocalData,
                         onLogout = { scope.launch { deps.authRepository.logout() } },
+                    )
+                }
+
+                entry<NotesKey> {
+                    val viewModel: NotesViewModel = viewModel {
+                        NotesViewModel(session.userId, deps.localDataRepository)
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    NotesScreen(
+                        state = state,
+                        onBack = { backStack.removeLastOrNull() },
+                        onSearchChange = viewModel::onSearchChange,
+                        onAdd = viewModel::addNote,
+                        onUpdate = viewModel::updateNote,
+                        onTogglePin = viewModel::togglePinned,
+                        onDelete = viewModel::deleteNote,
+                    )
+                }
+
+                entry<HistoryKey> {
+                    val viewModel: HistoryViewModel = viewModel {
+                        HistoryViewModel(session.userId, deps.localDataRepository)
+                    }
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    HistoryScreen(
+                        state = state,
+                        onBack = { backStack.removeLastOrNull() },
                     )
                 }
             },

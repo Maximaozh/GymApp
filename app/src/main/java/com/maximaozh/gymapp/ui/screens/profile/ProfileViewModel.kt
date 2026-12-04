@@ -6,6 +6,7 @@ import com.maximaozh.gymapp.data.remote.ApiException
 import com.maximaozh.gymapp.data.remote.dto.UpdateContactsRequest
 import com.maximaozh.gymapp.data.remote.dto.UpdateFullNameRequest
 import com.maximaozh.gymapp.data.remote.dto.UserListItem
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
 import com.maximaozh.gymapp.data.repository.AuthRepository
 import com.maximaozh.gymapp.data.repository.UserRepository
 import com.maximaozh.gymapp.ui.components.UiEvent
@@ -28,6 +29,7 @@ data class ProfileUiState(
 class ProfileViewModel(
     private val userId: Int,
     private val userRepository: UserRepository,
+    private val localDataRepository: LocalDataRepository,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
 
@@ -130,6 +132,18 @@ class ProfileViewModel(
             } catch (e: Exception) {
                 _state.update { it.copy(isSaving = false) }
                 _events.tryEmit(UiEvent.Error("Неожиданная ошибка: ${e.message ?: e::class.simpleName}"))
+            }
+        }
+    }
+
+    /** Полная очистка локальных данных текущего пользователя (заметки и журнал). */
+    fun clearLocalData() {
+        viewModelScope.launch {
+            try {
+                localDataRepository.clearForUser(userId)
+                _events.tryEmit(UiEvent.Message("Локальные данные очищены"))
+            } catch (e: Exception) {
+                _events.tryEmit(UiEvent.Error("Не удалось очистить: ${e.message ?: e::class.simpleName}"))
             }
         }
     }

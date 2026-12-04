@@ -11,7 +11,10 @@ enum class LocalActionType(val code: String, val title: String) {
     MEMBERSHIP_CREATED("membership_created", "Создан абонемент"),
     MEMBERSHIP_EXTENDED("membership_extended", "Продлён абонемент"),
     VISIT_CHECKED_IN("visit_checked_in", "Отмечено посещение"),
-    PASSWORD_CHANGED("password_changed", "Установлен пароль");
+    PASSWORD_CHANGED("password_changed", "Установлен пароль"),
+    NOTE_CREATED("note_created", "Добавлена заметка"),
+    NOTE_UPDATED("note_updated", "Изменена заметка"),
+    NOTE_DELETED("note_deleted", "Удалена заметка");
 
     companion object {
         fun titleOf(code: String): String = entries.firstOrNull { it.code == code }?.title ?: code

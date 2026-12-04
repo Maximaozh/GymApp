@@ -40,12 +40,14 @@ class LocalDataRepository(
                 updatedAt = now,
             ),
         )
+        logNote(ownerUserId, LocalActionType.NOTE_CREATED, targetTitle, value)
     }
 
     suspend fun updateNoteText(note: LocalNoteEntity, text: String) {
         val value = text.trim()
         if (value.isEmpty()) return
         noteDao.update(note.copy(text = value, updatedAt = System.currentTimeMillis()))
+        logNote(note.ownerUserId, LocalActionType.NOTE_UPDATED, note.targetTitle, value)
     }
 
     suspend fun togglePinned(note: LocalNoteEntity) {
@@ -54,6 +56,29 @@ class LocalDataRepository(
 
     suspend fun deleteNote(note: LocalNoteEntity) {
         noteDao.delete(note)
+        logNote(note.ownerUserId, LocalActionType.NOTE_DELETED, note.targetTitle, note.text)
+    }
+
+    /** Пишет событие по заметке в журнал; сбой журнала не должен ломать саму операцию. */
+    private suspend fun logNote(
+        ownerUserId: Int,
+        type: LocalActionType,
+        targetTitle: String?,
+        text: String,
+    ) {
+        val preview = if (text.length <= NOTE_PREVIEW_LENGTH) {
+            text
+        } else {
+            text.take(NOTE_PREVIEW_LENGTH) + "…"
+        }
+        val scope = if (targetTitle.isNullOrBlank()) "Личная" else "Клиент: $targetTitle"
+        runCatching { log(ownerUserId, type, "$scope — $preview") }
+    }
+
+    /** Удаляет все локальные данные пользователя: заметки и журнал действий. */
+    suspend fun clearForUser(ownerUserId: Int) {
+        noteDao.clearForUser(ownerUserId)
+        actionLogDao.clearForUser(ownerUserId)
     }
 
     // ---------- Журнал действий ----------
@@ -74,5 +99,6 @@ class LocalDataRepository(
 
     companion object {
         const val DEFAULT_HISTORY_LIMIT = 200
+        private const val NOTE_PREVIEW_LENGTH = 60
     }
 }

@@ -44,3 +44,9 @@ data object CreateClientKey : NavKey
 
 @Serializable
 data class CreateMembershipKey(val userId: Int) : NavKey
+
+@Serializable
+data object NotesKey : NavKey
+
+@Serializable
+data object HistoryKey : NavKey

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.maximaozh.gymapp.data.localdata.entity.LocalNoteEntity
 import com.maximaozh.gymapp.data.remote.dto.CoachDto
 import com.maximaozh.gymapp.data.remote.dto.MembershipListItem
 import com.maximaozh.gymapp.data.remote.dto.UserListItem
@@ -42,8 +44,10 @@ import com.maximaozh.gymapp.ui.components.MembershipStateBadge
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
 import com.maximaozh.gymapp.ui.components.UiEvent
 import com.maximaozh.gymapp.ui.components.UiEventsCollector
+import com.maximaozh.gymapp.ui.screens.notes.NoteEditorDialog
 import com.maximaozh.gymapp.ui.util.formatDate
 import com.maximaozh.gymapp.ui.util.formatDateTime
+import com.maximaozh.gymapp.ui.util.formatEpochDateTime
 import com.maximaozh.gymapp.ui.util.formatPhone
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -59,6 +63,8 @@ fun ClientDetailsScreen(
     onChangeRole: (targetRoleId: Int) -> Unit,
     onToggleStatus: (isActive: Boolean) -> Unit,
     onConfirmContacts: (confirmEmail: Boolean?, confirmPhone: Boolean?) -> Unit,
+    onAddNote: (String) -> Unit,
+    onDeleteNote: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(Unit) { onRefresh() }
@@ -66,6 +72,7 @@ fun ClientDetailsScreen(
     var showRoleDialog by remember { mutableStateOf(false) }
     var showCheckInDialog by remember { mutableStateOf(false) }
     var statusTarget by remember { mutableStateOf<Boolean?>(null) }
+    var showNoteDialog by remember { mutableStateOf(false) }
 
     UiEventsCollector(events = events)
 
@@ -113,6 +120,11 @@ fun ClientDetailsScreen(
 
                 ProfileCard(profile)
                 MembershipCard(state)
+                NotesCard(
+                    notes = state.notes,
+                    onAdd = { showNoteDialog = true },
+                    onDelete = onDeleteNote,
+                )
 
                 OutlinedButton(
                     onClick = { showCheckInDialog = true },
@@ -241,6 +253,16 @@ fun ClientDetailsScreen(
                 onToggleStatus(target)
             },
             onDismiss = { statusTarget = null },
+        )
+    }
+
+    if (showNoteDialog) {
+        NoteEditorDialog(
+            onDismiss = { showNoteDialog = false },
+            onSave = { text ->
+                showNoteDialog = false
+                onAddNote(text)
+            },
         )
     }
 }
@@ -401,3 +423,53 @@ private fun MembershipDetails(membership: MembershipListItem) {
 
 private fun withConfirmation(value: String, confirmed: Boolean): String =
     "$value • " + if (confirmed) "подтверждён" else "не подтверждён"
+
+@Composable
+private fun NotesCard(
+    notes: List<LocalNoteEntity>,
+    onAdd: () -> Unit,
+    onDelete: (Long) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Заметки",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onAdd) { Text("Добавить") }
+            }
+
+            if (notes.isEmpty()) {
+                Text(
+                    text = "Заметок пока нет",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                notes.forEach { note ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = note.text, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = formatEpochDateTime(note.updatedAt),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { onDelete(note.id) }) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "Удалить заметку",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

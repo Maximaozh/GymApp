@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import com.maximaozh.gymapp.data.localdata.LocalDataRepository
+import com.maximaozh.gymapp.data.localdata.entity.LocalNoteEntity
 
 data class ClientDetailsUiState(
     val profile: UserListItem? = null,
@@ -28,6 +30,7 @@ data class ClientDetailsUiState(
     val membershipLoaded: Boolean = false,
     val roles: List<RoleDto> = emptyList(),
     val coaches: List<CoachDto> = emptyList(),
+    val notes: List<LocalNoteEntity> = emptyList(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
@@ -39,6 +42,8 @@ class ClientDetailsViewModel(
     private val membershipRepository: MembershipRepository,
     private val dictionaryRepository: DictionaryRepository,
     private val visitRepository: VisitRepository,
+    private val actorUserId: Int,
+    private val localDataRepository: LocalDataRepository,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
 
@@ -54,6 +59,7 @@ class ClientDetailsViewModel(
         observeCache()
         observeRoles()
         observeCoaches()
+        observeNotes()
     }
 
     fun refresh() {
@@ -110,6 +116,23 @@ class ClientDetailsViewModel(
         runAction("Контакты подтверждены") {
             userRepository.confirmContacts(userId, confirmEmail, confirmPhone)
         }
+    }
+
+    /** Локальная заметка об этом клиенте (на сервер не отправляется). */
+    fun addNote(text: String) {
+        viewModelScope.launch {
+            localDataRepository.addNote(
+                ownerUserId = actorUserId,
+                targetUserId = userId,
+                targetTitle = _state.value.profile?.fullName,
+                text = text,
+            )
+        }
+    }
+
+    fun deleteNote(noteId: Long) {
+        val note = _state.value.notes.firstOrNull { it.id == noteId } ?: return
+        viewModelScope.launch { localDataRepository.deleteNote(note) }
     }
 
     private fun runAction(successMessage: String, block: suspend () -> Unit) {
@@ -169,6 +192,14 @@ class ClientDetailsViewModel(
         viewModelScope.launch {
             dictionaryRepository.coaches.collect { coaches ->
                 _state.update { it.copy(coaches = coaches) }
+            }
+        }
+    }
+
+    private fun observeNotes() {
+        viewModelScope.launch {
+            localDataRepository.observeClientNotes(actorUserId, userId).collect { notes ->
+                _state.update { it.copy(notes = notes) }
             }
         }
     }
