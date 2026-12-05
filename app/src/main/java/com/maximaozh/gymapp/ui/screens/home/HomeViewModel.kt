@@ -21,6 +21,9 @@ data class HomeUiState(
     val membershipLoaded: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
+    /** true — данные взяты из кэша, потому что сервер недоступен. */
+    val isOffline: Boolean = false,
+    val cachedAt: Long? = null,
 )
 
 class HomeViewModel(
@@ -42,15 +45,17 @@ class HomeViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
-                val profile = userRepository.refreshUser(userId)
-                val membership = membershipRepository.refreshActiveMembership(userId)
+                val profileResult = userRepository.refreshUser(userId)
+                val membershipResult = membershipRepository.refreshActiveMembership(userId)
                 _state.update {
                     it.copy(
-                        profile = profile,
-                        activeMembership = membership,
+                        profile = profileResult.data,
+                        activeMembership = membershipResult.data,
                         membershipLoaded = true,
                         isLoading = false,
                         error = null,
+                        isOffline = profileResult.fromCache || membershipResult.fromCache,
+                        cachedAt = listOfNotNull(profileResult.cachedAt, membershipResult.cachedAt).maxOrNull(),
                     )
                 }
             } catch (e: ApiException) {

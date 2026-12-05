@@ -28,6 +28,7 @@ import com.maximaozh.gymapp.ui.components.ErrorBox
 import com.maximaozh.gymapp.ui.components.InfoRow
 import com.maximaozh.gymapp.ui.components.LoadingBox
 import com.maximaozh.gymapp.ui.components.MembershipStateBadge
+import com.maximaozh.gymapp.ui.components.OfflineBanner
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
 import com.maximaozh.gymapp.ui.util.formatDate
 import com.maximaozh.gymapp.ui.util.formatPhone
@@ -75,6 +76,10 @@ fun HomeScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (state.isOffline) {
+                    OfflineBanner(cachedAt = state.cachedAt)
+                }
+
                 ProfileCard(profile)
                 MembershipCard(state)
 

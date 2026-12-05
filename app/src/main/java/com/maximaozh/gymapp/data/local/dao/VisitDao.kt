@@ -15,6 +15,10 @@ interface VisitDao {
     @Query("SELECT * FROM cached_visits WHERE userId = :userId ORDER BY visitedAt DESC")
     fun observeByUser(userId: Int): Flow<List<CachedVisitEntity>>
 
+    /** Снимок кэша для офлайн-режима. */
+    @Query("SELECT * FROM cached_visits ORDER BY visitedAt DESC")
+    suspend fun getAll(): List<CachedVisitEntity>
+
     @Upsert
     suspend fun upsertAll(visits: List<CachedVisitEntity>)
 

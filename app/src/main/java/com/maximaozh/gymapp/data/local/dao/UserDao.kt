@@ -15,6 +15,10 @@ interface UserDao {
     @Query("SELECT * FROM cached_users WHERE id = :userId")
     suspend fun getById(userId: Int): CachedUserEntity?
 
+    /** Снимок кэша для офлайн-режима. */
+    @Query("SELECT * FROM cached_users ORDER BY lastName, firstName")
+    suspend fun getAll(): List<CachedUserEntity>
+
     @Upsert
     suspend fun upsert(user: CachedUserEntity)
 

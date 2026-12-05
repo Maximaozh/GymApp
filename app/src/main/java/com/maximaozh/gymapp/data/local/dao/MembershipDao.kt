@@ -19,6 +19,13 @@ interface MembershipDao {
     @Query("SELECT * FROM cached_memberships WHERE userId = :userId ORDER BY startDate DESC LIMIT 1")
     fun observeLatestByUser(userId: Int): Flow<CachedMembershipEntity?>
 
+    /** Снимок кэша для офлайн-режима. */
+    @Query("SELECT * FROM cached_memberships ORDER BY startDate DESC")
+    suspend fun getAll(): List<CachedMembershipEntity>
+
+    @Query("SELECT * FROM cached_memberships WHERE userId = :userId ORDER BY startDate DESC LIMIT 1")
+    suspend fun getLatestByUser(userId: Int): CachedMembershipEntity?
+
     @Upsert
     suspend fun upsertAll(memberships: List<CachedMembershipEntity>)
 

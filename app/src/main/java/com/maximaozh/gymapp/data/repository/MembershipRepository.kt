@@ -35,7 +35,7 @@ class MembershipRepository(
     fun observeCachedLatestMembership(userId: Int): Flow<MembershipListItem?> =
         membershipDao.observeLatestByUser(userId).map { it?.toDto() }
 
-    /** Список абонементов (Администратор/Работник): сеть + кэш. */
+    /** Список абонементов (Администратор/Работник): сеть, при недоступности сервера — кэш. */
     suspend fun refreshMemberships(
         page: Int = 1,
         pageSize: Int = DEFAULT_PAGE_SIZE,
@@ -48,39 +48,102 @@ class MembershipRepository(
         isUsed: Boolean? = null,
         dateFrom: String? = null,
         dateTo: String? = null,
-    ): PagedResponse<MembershipListItem> =
-        safeApiCall(errorParser) {
-            val result = api.getMemberships(
-                page = page,
-                pageSize = pageSize,
-                search = search?.trim()?.takeIf { it.isNotEmpty() },
-                sortBy = sortBy,
-                sortDir = sortDir,
-                userId = userId,
-                isCancelled = isCancelled,
-                isActive = isActive,
-                isUsed = isUsed,
-                dateFrom = dateFrom,
-                dateTo = dateTo,
-            )
-            membershipDao.upsertAll(result.items.map { it.toEntity() })
-            result
-        }
+    ): DataWithSource<PagedResponse<MembershipListItem>> =
+        networkOrCache(
+            network = {
+                safeApiCall(errorParser) {
+                    val result = api.getMemberships(
+                        page = page,
+                        pageSize = pageSize,
+                        search = search?.trim()?.takeIf { it.isNotEmpty() },
+                        sortBy = sortBy,
+                        sortDir = sortDir,
+                        userId = userId,
+                        isCancelled = isCancelled,
+                        isActive = isActive,
+                        isUsed = isUsed,
+                        dateFrom = dateFrom,
+                        dateTo = dateTo,
+                    )
+                    membershipDao.upsertAll(result.items.map { it.toEntity() })
+                    result
+                }
+            },
+            cache = {
+                if (page != 1) null
+                else cachedMembershipsPage(
+                    userId = userId,
+                    isCancelled = isCancelled,
+                    isActive = isActive,
+                    isUsed = isUsed,
+                    dateFrom = dateFrom,
+                    dateTo = dateTo,
+                )
+            },
+        )
 
     /**
      * Активный абонемент пользователя (по статусу, без проверки дат/лимита).
-     * null — абонемента нет (404), остальные ошибки пробрасываются.
+     * null — абонемента нет (404); при недоступности сервера — последний известный из кэша.
      */
-    suspend fun refreshActiveMembership(userId: Int): MembershipListItem? =
+    suspend fun refreshActiveMembership(userId: Int): DataWithSource<MembershipListItem?> =
         try {
-            safeApiCall(errorParser) {
-                val membership = api.getActiveMembership(userId)
-                membershipDao.upsertAll(listOf(membership.toEntity()))
-                membership
-            }
+            DataWithSource(
+                safeApiCall(errorParser) {
+                    val membership = api.getActiveMembership(userId)
+                    membershipDao.upsertAll(listOf(membership.toEntity()))
+                    membership
+                },
+            )
         } catch (e: ApiException) {
-            if (e.isNotFound) null else throw e
+            when {
+                e.isNotFound -> DataWithSource(null)
+                e.isNetwork -> membershipDao.getLatestByUser(userId)?.let { entity ->
+                    DataWithSource(
+                        data = entity.toDto(),
+                        fromCache = true,
+                        cachedAt = entity.cachedAt,
+                    )
+                } ?: throw e
+                else -> throw e
+            }
         }
+
+    /**
+     * Офлайн-срез кэша для первой страницы. Фильтры по статусу активности/лимиту и датам
+     * сервер считает по своим правилам — для них кэш не подставляем, чтобы не показать неверную выборку.
+     */
+    private suspend fun cachedMembershipsPage(
+        userId: Int?,
+        isCancelled: Boolean?,
+        isActive: Boolean?,
+        isUsed: Boolean?,
+        dateFrom: String?,
+        dateTo: String?,
+    ): DataWithSource<PagedResponse<MembershipListItem>>? {
+        if (isActive != null || isUsed != null) return null
+        if (!dateFrom.isNullOrEmpty() || !dateTo.isNullOrEmpty()) return null
+
+        val cached = membershipDao.getAll()
+        if (cached.isEmpty()) return null
+
+        val items = cached.asSequence()
+            .filter { userId == null || it.userId == userId }
+            .filter { isCancelled == null || it.isCancelled == isCancelled }
+            .map { it.toDto() }
+            .toList()
+
+        return DataWithSource(
+            data = PagedResponse(
+                items = items,
+                page = 1,
+                pageSize = items.size,
+                totalCount = items.size,
+            ),
+            fromCache = true,
+            cachedAt = cached.maxOfOrNull { it.cachedAt },
+        )
+    }
 
     /** Создать абонемент. Возвращает id нового абонемента. */
     suspend fun createMembership(request: CreateMembershipRequest): Int {

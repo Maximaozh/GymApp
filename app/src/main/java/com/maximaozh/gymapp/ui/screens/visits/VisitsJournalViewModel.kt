@@ -25,6 +25,9 @@ data class VisitsJournalUiState(
     val selectedCoachId: Int? = null,
     val isLoading: Boolean = false,
     val error: String? = null,
+    /** true — данные взяты из кэша, потому что сервер недоступен. */
+    val isOffline: Boolean = false,
+    val cachedAt: Long? = null,
 )
 
 class VisitsJournalViewModel(
@@ -83,16 +86,18 @@ class VisitsJournalViewModel(
                 )
                 _state.update { state ->
                     val merged = if (append) {
-                        (state.items + result.items).distinctBy { it.id }
+                        (state.items + result.data.items).distinctBy { it.id }
                     } else {
-                        result.items
+                        result.data.items
                     }
                     state.copy(
                         items = merged,
-                        totalCount = result.totalCount,
+                        totalCount = result.data.totalCount,
                         page = page,
                         isLoading = false,
                         error = null,
+                        isOffline = result.fromCache,
+                        cachedAt = result.cachedAt,
                     )
                 }
             } catch (e: ApiException) {

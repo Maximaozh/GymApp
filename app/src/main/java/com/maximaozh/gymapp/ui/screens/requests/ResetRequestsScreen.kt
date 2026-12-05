@@ -109,6 +109,8 @@ fun ResetRequestsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
+                isOffline = state.isOffline,
+                cachedAt = state.cachedAt,
                 key = { it.id },
             ) { request ->
                 ResetRequestRow(

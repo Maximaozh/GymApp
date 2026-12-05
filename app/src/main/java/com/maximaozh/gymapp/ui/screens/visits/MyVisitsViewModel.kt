@@ -18,6 +18,9 @@ data class MyVisitsUiState(
     val page: Int = 1,
     val isLoading: Boolean = false,
     val error: String? = null,
+    /** true — данные взяты из кэша, потому что сервер недоступен. */
+    val isOffline: Boolean = false,
+    val cachedAt: Long? = null,
 )
 
 class MyVisitsViewModel(
@@ -56,16 +59,18 @@ class MyVisitsViewModel(
                 )
                 _state.update { current ->
                     val merged = if (append) {
-                        (current.items + result.items).distinctBy { it.id }
+                        (current.items + result.data.items).distinctBy { it.id }
                     } else {
-                        result.items
+                        result.data.items
                     }
                     current.copy(
                         items = merged,
-                        totalCount = result.totalCount,
+                        totalCount = result.data.totalCount,
                         page = page,
                         isLoading = false,
                         error = null,
+                        isOffline = result.fromCache,
+                        cachedAt = result.cachedAt,
                     )
                 }
             } catch (e: ApiException) {

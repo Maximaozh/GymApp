@@ -34,6 +34,9 @@ data class ClientDetailsUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
+    /** true — данные взяты из кэша, потому что сервер недоступен. */
+    val isOffline: Boolean = false,
+    val cachedAt: Long? = null,
 )
 
 class ClientDetailsViewModel(
@@ -66,15 +69,17 @@ class ClientDetailsViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
-                val profile = userRepository.refreshUser(userId)
-                val membership = membershipRepository.refreshActiveMembership(userId)
+                val profileResult = userRepository.refreshUser(userId)
+                val membershipResult = membershipRepository.refreshActiveMembership(userId)
                 _state.update {
                     it.copy(
-                        profile = profile,
-                        membership = membership,
+                        profile = profileResult.data,
+                        membership = membershipResult.data,
                         membershipLoaded = true,
                         isLoading = false,
                         error = null,
+                        isOffline = profileResult.fromCache || membershipResult.fromCache,
+                        cachedAt = listOfNotNull(profileResult.cachedAt, membershipResult.cachedAt).maxOrNull(),
                     )
                 }
             } catch (e: ApiException) {

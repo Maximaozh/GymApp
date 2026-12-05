@@ -35,7 +35,7 @@ class UserRepository(
 
     suspend fun getCachedUser(userId: Int): UserListItem? = userDao.getById(userId)?.toDto()
 
-    /** Список пользователей (Администратор/Работник): сеть + пополнение кэша. */
+    /** Список пользователей (Администратор/Работник): сеть, при недоступности сервера — кэш. */
     suspend fun refreshUsers(
         page: Int = 1,
         pageSize: Int = DEFAULT_PAGE_SIZE,
@@ -47,31 +47,107 @@ class UserRepository(
         roleId: Int? = null,
         createdDateFrom: String? = null,
         createdDateTo: String? = null,
-    ): PagedResponse<UserListItem> =
-        safeApiCall(errorParser) {
-            val result = api.getUsers(
-                page = page,
-                pageSize = pageSize,
-                search = search?.trim()?.takeIf { it.isNotEmpty() },
-                sortBy = sortBy,
-                sortDir = sortDir,
-                isActive = isActive,
-                isLocked = isLocked,
-                roleId = roleId,
-                createdDateFrom = createdDateFrom,
-                createdDateTo = createdDateTo,
-            )
-            userDao.upsertAll(result.items.map { it.toEntity() })
-            result
-        }
+    ): DataWithSource<PagedResponse<UserListItem>> =
+        networkOrCache(
+            network = {
+                safeApiCall(errorParser) {
+                    val result = api.getUsers(
+                        page = page,
+                        pageSize = pageSize,
+                        search = search?.trim()?.takeIf { it.isNotEmpty() },
+                        sortBy = sortBy,
+                        sortDir = sortDir,
+                        isActive = isActive,
+                        isLocked = isLocked,
+                        roleId = roleId,
+                        createdDateFrom = createdDateFrom,
+                        createdDateTo = createdDateTo,
+                    )
+                    userDao.upsertAll(result.items.map { it.toEntity() })
+                    result
+                }
+            },
+            cache = {
+                if (page != 1) null
+                else cachedUsersPage(
+                    search = search,
+                    isActive = isActive,
+                    isLocked = isLocked,
+                    roleId = roleId,
+                    createdDateFrom = createdDateFrom,
+                    createdDateTo = createdDateTo,
+                )
+            },
+        )
 
-    /** Карточка пользователя: сеть + кэш. */
-    suspend fun refreshUser(userId: Int): UserListItem =
-        safeApiCall(errorParser) {
-            val user = api.getUser(userId)
-            userDao.upsert(user.toEntity())
-            user
-        }
+    /** Карточка пользователя: сеть, при недоступности сервера — кэш. */
+    suspend fun refreshUser(userId: Int): DataWithSource<UserListItem> =
+        networkOrCache(
+            network = {
+                safeApiCall(errorParser) {
+                    val user = api.getUser(userId)
+                    userDao.upsert(user.toEntity())
+                    user
+                }
+            },
+            cache = {
+                userDao.getById(userId)?.let { entity ->
+                    DataWithSource(
+                        data = entity.toDto(),
+                        fromCache = true,
+                        cachedAt = entity.cachedAt,
+                    )
+                }
+            },
+        )
+
+    /**
+     * Офлайн-срез кэша для первой страницы: поиск и фильтры повторяются по сохранённым строкам.
+     * null — кэш пуст или задан фильтр по роли (id роли в кэше нет), тогда показываем сетевую ошибку.
+     */
+    private suspend fun cachedUsersPage(
+        search: String?,
+        isActive: Boolean?,
+        isLocked: Boolean?,
+        roleId: Int?,
+        createdDateFrom: String?,
+        createdDateTo: String?,
+    ): DataWithSource<PagedResponse<UserListItem>>? {
+        if (roleId != null) return null
+
+        val cached = userDao.getAll()
+        if (cached.isEmpty()) return null
+
+        val query = search?.trim()?.lowercase().orEmpty()
+        val createdFrom = createdDateFrom?.takeIf { it.isNotBlank() }.orEmpty()
+        val createdTo = createdDateTo?.takeIf { it.isNotBlank() }.orEmpty()
+        val items = cached.asSequence()
+            .filter { user ->
+                query.isEmpty() || listOf(
+                    user.login,
+                    user.email,
+                    "${user.lastName} ${user.firstName} ${user.patronymic.orEmpty()}",
+                    user.phoneNumber.orEmpty(),
+                ).any { it.lowercase().contains(query) }
+            }
+            .filter { isActive == null || it.isActive == isActive }
+            .filter { isLocked == null || (it.lockedUntil != null) == isLocked }
+            .filter { createdFrom.isEmpty() || (it.createdAt ?: "") >= createdFrom }
+            .filter { createdTo.isEmpty() || (it.createdAt ?: "") <= createdTo }
+            .map { it.toDto() }
+            .toList()
+
+        return DataWithSource(
+            data = PagedResponse(
+                items = items,
+                page = 1,
+                pageSize = items.size,
+                totalCount = items.size,
+            ),
+            fromCache = true,
+            cachedAt = cached.maxOfOrNull { it.cachedAt },
+        )
+    }
 
     /** Создание клиента (Администратор/Работник). Возвращает userId. */
     suspend fun register(request: RegisterRequest): Int {

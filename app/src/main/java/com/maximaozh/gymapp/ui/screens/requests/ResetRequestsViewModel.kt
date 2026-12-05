@@ -25,6 +25,9 @@ data class ResetRequestsUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val isSaving: Boolean = false,
+    /** true — данные взяты из кэша, потому что сервер недоступен. */
+    val isOffline: Boolean = false,
+    val cachedAt: Long? = null,
 )
 
 class ResetRequestsViewModel(
@@ -102,16 +105,18 @@ class ResetRequestsViewModel(
                 )
                 _state.update { state ->
                     val merged = if (append) {
-                        (state.items + result.items).distinctBy { it.id }
+                        (state.items + result.data.items).distinctBy { it.id }
                     } else {
-                        result.items
+                        result.data.items
                     }
                     state.copy(
                         items = merged,
-                        totalCount = result.totalCount,
+                        totalCount = result.data.totalCount,
                         page = page,
                         isLoading = false,
                         error = null,
+                        isOffline = result.fromCache,
+                        cachedAt = result.cachedAt,
                     )
                 }
             } catch (e: ApiException) {

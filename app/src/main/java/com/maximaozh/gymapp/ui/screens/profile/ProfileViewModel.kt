@@ -24,6 +24,9 @@ data class ProfileUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
+    /** true — данные взяты из кэша, потому что сервер недоступен. */
+    val isOffline: Boolean = false,
+    val cachedAt: Long? = null,
 )
 
 class ProfileViewModel(
@@ -50,8 +53,16 @@ class ProfileViewModel(
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
-                val profile = userRepository.refreshUser(userId)
-                _state.update { it.copy(profile = profile, isLoading = false, error = null) }
+                val result = userRepository.refreshUser(userId)
+                _state.update {
+                    it.copy(
+                        profile = result.data,
+                        isLoading = false,
+                        error = null,
+                        isOffline = result.fromCache,
+                        cachedAt = result.cachedAt,
+                    )
+                }
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
                     authRepository.forceLogout()
@@ -84,7 +95,14 @@ class ProfileViewModel(
                     ),
                 )
                 val cached = userRepository.getCachedUser(userId)
-                _state.update { it.copy(isSaving = false, profile = cached ?: it.profile) }
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        profile = cached ?: it.profile,
+                        isOffline = false,
+                        cachedAt = null,
+                    )
+                }
                 _events.tryEmit(UiEvent.Message("ФИО обновлено"))
             } catch (e: ApiException) {
                 if (e.isUnauthorized) {
@@ -118,7 +136,14 @@ class ProfileViewModel(
             try {
                 userRepository.updateContacts(userId = userId, request = request)
                 val cached = userRepository.getCachedUser(userId)
-                _state.update { it.copy(isSaving = false, profile = cached ?: it.profile) }
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        profile = cached ?: it.profile,
+                        isOffline = false,
+                        cachedAt = null,
+                    )
+                }
                 _events.tryEmit(
                     UiEvent.Message("Контакты обновлены. Подтверждение сброшено — требуется администратор."),
                 )

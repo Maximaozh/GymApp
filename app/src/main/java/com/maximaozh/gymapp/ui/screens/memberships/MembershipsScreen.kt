@@ -135,6 +135,8 @@ fun MembershipsScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
+                isOffline = state.isOffline,
+                cachedAt = state.cachedAt,
                 key = { it.id },
             ) { membership ->
                 MembershipRow(

@@ -41,6 +41,7 @@ import com.maximaozh.gymapp.ui.components.ErrorBox
 import com.maximaozh.gymapp.ui.components.InfoRow
 import com.maximaozh.gymapp.ui.components.LoadingBox
 import com.maximaozh.gymapp.ui.components.MembershipStateBadge
+import com.maximaozh.gymapp.ui.components.OfflineBanner
 import com.maximaozh.gymapp.ui.components.ScreenScaffold
 import com.maximaozh.gymapp.ui.components.UiEvent
 import com.maximaozh.gymapp.ui.components.UiEventsCollector
@@ -114,6 +115,10 @@ fun ClientDetailsScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (state.isOffline) {
+                    OfflineBanner(cachedAt = state.cachedAt)
+                }
+
                 if (state.isSaving) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }

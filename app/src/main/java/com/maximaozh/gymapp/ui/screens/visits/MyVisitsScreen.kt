@@ -44,6 +44,8 @@ fun MyVisitsScreen(
             onLoadMore = onLoadMore,
             onRetry = onRefresh,
             modifier = Modifier.padding(padding),
+            isOffline = state.isOffline,
+            cachedAt = state.cachedAt,
             key = { it.id },
         ) { visit ->
             VisitCard(visit)

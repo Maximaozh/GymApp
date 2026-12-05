@@ -35,7 +35,7 @@ class PasswordRepository(
                 ?: "Если логин существует, заявка на сброс создана"
         }
 
-    /** Загрузить список заявок (Администратор) и обновить кэш. */
+    /** Загрузить список заявок (Администратор): сеть, при недоступности сервера — кэш. */
     suspend fun refreshResetRequests(
         page: Int = 1,
         pageSize: Int = DEFAULT_PAGE_SIZE,
@@ -45,21 +45,72 @@ class PasswordRepository(
         isProcessed: Boolean? = null,
         dateFrom: String? = null,
         dateTo: String? = null,
-    ): PagedResponse<ResetRequestListItem> =
-        safeApiCall(errorParser) {
-            val result = api.getPasswordResetRequests(
-                page = page,
-                pageSize = pageSize,
-                search = search?.trim()?.takeIf { it.isNotEmpty() },
-                sortBy = sortBy,
-                sortDir = sortDir,
-                isProcessed = isProcessed,
-                dateFrom = dateFrom,
-                dateTo = dateTo,
-            )
-            resetRequestDao.upsertAll(result.items.map { it.toEntity() })
-            result
-        }
+    ): DataWithSource<PagedResponse<ResetRequestListItem>> =
+        networkOrCache(
+            network = {
+                safeApiCall(errorParser) {
+                    val result = api.getPasswordResetRequests(
+                        page = page,
+                        pageSize = pageSize,
+                        search = search?.trim()?.takeIf { it.isNotEmpty() },
+                        sortBy = sortBy,
+                        sortDir = sortDir,
+                        isProcessed = isProcessed,
+                        dateFrom = dateFrom,
+                        dateTo = dateTo,
+                    )
+                    resetRequestDao.upsertAll(result.items.map { it.toEntity() })
+                    result
+                }
+            },
+            cache = {
+                if (page != 1) null
+                else cachedResetRequestsPage(
+                    search = search,
+                    isProcessed = isProcessed,
+                    dateFrom = dateFrom,
+                    dateTo = dateTo,
+                )
+            },
+        )
+
+    /**
+     * Офлайн-срез кэша для первой страницы: поиск/фильтр по обработке/даты по сохранённым строкам.
+     */
+    private suspend fun cachedResetRequestsPage(
+        search: String?,
+        isProcessed: Boolean?,
+        dateFrom: String?,
+        dateTo: String?,
+    ): DataWithSource<PagedResponse<ResetRequestListItem>>? {
+        val cached = resetRequestDao.getAll()
+        if (cached.isEmpty()) return null
+
+        val query = search?.trim()?.lowercase().orEmpty()
+        val createdFrom = dateFrom?.takeIf { it.isNotBlank() }.orEmpty()
+        val createdTo = dateTo?.takeIf { it.isNotBlank() }.orEmpty()
+        val items = cached.asSequence()
+            .filter { isProcessed == null || it.isProcessed == isProcessed }
+            .filter { createdFrom.isEmpty() || (it.createdAt ?: "") >= createdFrom }
+            .filter { createdTo.isEmpty() || (it.createdAt ?: "") <= createdTo }
+            .filter { request ->
+                query.isEmpty() || listOf(request.login, request.fullName, request.email)
+                    .any { it.lowercase().contains(query) }
+            }
+            .map { it.toDto() }
+            .toList()
+
+        return DataWithSource(
+            data = PagedResponse(
+                items = items,
+                page = 1,
+                pageSize = items.size,
+                totalCount = items.size,
+            ),
+            fromCache = true,
+            cachedAt = cached.maxOfOrNull { it.cachedAt },
+        )
+    }
 
     /** Установить новый пароль пользователю (Администратор). */
     suspend fun changePassword(userId: Int, newPassword: String) {

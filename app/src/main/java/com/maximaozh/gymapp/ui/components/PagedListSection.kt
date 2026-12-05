@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
  * @param totalCount totalCount с сервера
  * @param isLoading идёт загрузка (первой страницы или следующей)
  * @param error ошибка последней загрузки (null — всё хорошо)
+ * @param isOffline true — показаны сохранённые данные (сервер недоступен)
+ * @param cachedAt время сохранения кэша (epoch millis) для плашки
  * @param key ключ элемента для LazyColumn (обычно `{ it.id }`)
  */
 @Composable
@@ -37,6 +39,8 @@ fun <T> PagedListSection(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    isOffline: Boolean = false,
+    cachedAt: Long? = null,
     key: ((T) -> Any)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
@@ -46,10 +50,30 @@ fun <T> PagedListSection(
         items.isEmpty() && error != null ->
             CenterBox(modifier) { ErrorBox(message = error, onRetry = onRetry) }
 
+        items.isEmpty() && isOffline -> Column(modifier = modifier.fillMaxSize()) {
+            OfflineBanner(
+                cachedAt = cachedAt,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            EmptyBox(
+                text = emptyText,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        }
+
         items.isEmpty() -> CenterBox(modifier) { EmptyBox(text = emptyText) }
 
         else -> Column(modifier = modifier.fillMaxSize()) {
-            if (totalCount > 0) {
+            if (isOffline) {
+                OfflineBanner(
+                    cachedAt = cachedAt,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
+            if (!isOffline && totalCount > 0) {
                 Text(
                     text = "Показано ${items.size} из $totalCount",
                     style = MaterialTheme.typography.labelMedium,
